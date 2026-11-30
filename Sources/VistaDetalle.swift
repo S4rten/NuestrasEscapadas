@@ -44,6 +44,7 @@ enum HojaDetalle: Identifiable {
     // una fila, porque una fila que no está en pantalla no puede abrir nada.
     case horaPlan(Actividad)                // poner o cambiar la hora, el día o la ubicación de un plan
     case opcion(Opcion)                     // editar una opción
+    case itinerario                         // itinerario para la familia (ItinerarioFamilia.swift)
 
     var id: String {
         switch self {
@@ -59,6 +60,7 @@ enum HojaDetalle: Identifiable {
         case .editar: return "editar"
         case .horaPlan(let a): return "horaPlan-\(a.id)"
         case .opcion(let o): return "opcion-\(o.id)"
+        case .itinerario: return "itinerario"
         }
     }
 }
@@ -93,7 +95,7 @@ struct DetalleEscapadaView: View {
         let pestanasVisibles = PestanaDetalle.allCases.filter { $0 != .recuerdo || e.yaVivida }
 
         List {
-            if !red.hayConexion || almacen.subidaRetrasada {
+            if !red.hayConexion || almacen.subidaRetrasada || almacen.nubeConProblemas {
                 Section {
                     BannerSinConexion()
                         .listRowInsets(EdgeInsets())
@@ -170,6 +172,12 @@ struct DetalleEscapadaView: View {
                         } label: {
                             Label("Añadir al Calendario", systemImage: "calendar.badge.plus")
                         }
+                        // Dónde y cuándo estaréis, para mandarlo a la familia.
+                        Button {
+                            hoja = .itinerario
+                        } label: {
+                            Label("Itinerario para la familia", systemImage: "paperplane")
+                        }
                         Button(role: .destructive) {
                             confirmandoBorrado = true
                         } label: {
@@ -218,6 +226,15 @@ struct DetalleEscapadaView: View {
                 }
                 await ServicioFestivos.compartido.cargar(para: e)
             }
+        }
+        // Sitúa en el mapa los planes nuevos de cualquier día. Va aquí, en la ficha entera,
+        // porque una fila de la lista que no está en pantalla no ejecuta sus tareas.
+        .task(id: oculto ? "" : UbicadorPlanes.claveSinBuscar(almacen: almacen, escapada: e)) {
+            if oculto { return }
+            // Un segundo de margen: no busca a medio escribir y no satura Apple Maps.
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if Task.isCancelled { return }
+            await UbicadorPlanes.situarViaje(almacen: almacen, escapada: e)
         }
     }
 
@@ -301,6 +318,8 @@ struct DetalleEscapadaView: View {
             FormularioHoraPlan(actividad: a, escapada: e)
         case .opcion(let o):
             FormularioOpcion(opcion: o)
+        case .itinerario:
+            ItinerarioFamiliaView(escapada: e)
         }
     }
 }

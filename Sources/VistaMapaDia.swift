@@ -124,6 +124,33 @@ enum UbicadorPlanes {
             .filter { !$0.ubicacionBuscada && $0.latitud == nil }
     }
 
+    /// IDs de los planes de todo el viaje que aún no se han buscado. Cambia al añadir uno,
+    /// al situarlo o al pedir «Volver a buscar en el mapa» (y entonces se vuelve a buscar).
+    static func claveSinBuscar(almacen: Almacen, escapada: Escapada) -> String {
+        almacen.actividadesDe(escapada.id)
+            .filter { !$0.ubicacionBuscada && $0.latitud == nil }
+            .map { $0.id }
+            .joined(separator: ",")
+    }
+
+    /// Sitúa los planes sin buscar de todo el viaje, día a día (primero hoy, si estáis de viaje).
+    /// Se lanza desde la ficha entera (VistaDetalle), así funciona aunque la fila de arriba
+    /// del Plan no esté en pantalla.
+    static func situarViaje(almacen: Almacen, escapada: Escapada) async {
+        let pendientes = almacen.actividadesDe(escapada.id).filter { !$0.ubicacionBuscada && $0.latitud == nil }
+        guard !pendientes.isEmpty else { return }
+        let primero = escapada.diaDeHoy ?? 1
+        let dias = Set(pendientes.map { $0.dia }).sorted { a, b in
+            if a == primero { return true }
+            if b == primero { return false }
+            return a < b
+        }
+        for dia in dias {
+            if Task.isCancelled { return }
+            await situar(almacen: almacen, escapada: escapada, dia: dia)
+        }
+    }
+
     /// Busca los planes del día que aún no tienen posición y la guarda en la nube.
     static func situar(almacen: Almacen, escapada: Escapada, dia: Int) async {
         let pendientes = sinBuscar(almacen: almacen, escapada: escapada, dia: dia)

@@ -30,14 +30,21 @@ struct AjustesView: View {
             Form {
                 Section("Sincronización") {
                     HStack {
+                        // Verde solo si la nube ha contestado de verdad; rojo si algo la bloquea.
                         Circle()
-                            .fill(almacen.estado.estaBien ? Color.green : Color.orange)
+                            .fill(almacen.nubeConProblemas ? Color.red : (almacen.nubeAlDia ? Color.green : Color.orange))
                             .frame(width: 10, height: 10)
-                        Text(almacen.estado.texto)
+                        Text(almacen.textoEstadoNube)
                             .font(.subheadline)
                     }
-                    if !red.hayConexion || almacen.subidaRetrasada {
+                    if !red.hayConexion || almacen.subidaRetrasada || almacen.nubeConProblemas {
                         BannerSinConexion()
+                    }
+                    // Por qué no sincroniza o el mapa sale gris (Diagnostico.swift).
+                    NavigationLink {
+                        DiagnosticoView()
+                    } label: {
+                        Label("Diagnóstico", systemImage: "stethoscope")
                     }
                 }
 
@@ -128,6 +135,9 @@ struct AjustesView: View {
                 SeccionAjustesAvisos()
 
                 SeccionCopiaSeguridad()
+
+                // Copia semanal en Archivos (CopiaAutomatica.swift).
+                SeccionCopiaAutomatica()
 
                 SeccionClaveVuelos()
 

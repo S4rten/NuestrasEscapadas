@@ -30,7 +30,8 @@ struct InicioView: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Circle()
-                                        .fill(almacen.estado.estaBien && red.hayConexion ? Color.green : Color.orange)
+                                        // Verde solo si la nube ha contestado; rojo si algo la bloquea.
+                                        .fill(almacen.nubeConProblemas ? Color.red : (almacen.nubeAlDia && red.hayConexion ? Color.green : Color.orange))
                                         .frame(width: 8, height: 8)
                                     Text(sesion.miNombre)
                                         .font(.caption.bold())
@@ -128,6 +129,9 @@ struct ProximasView: View {
         ScrollView {
             VStack(spacing: 20) {
                 BannerSinConexion()
+
+                // La app caduca pronto o en mitad de un viaje (CaducidadFirma.swift).
+                AvisoCaducidadApp()
 
                 if case .error(let mensaje) = almacen.estado {
                     BannerError(mensaje: mensaje)

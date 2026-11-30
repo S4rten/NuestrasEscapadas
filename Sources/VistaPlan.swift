@@ -55,12 +55,8 @@ struct PlanSecciones: View {
             }
 
             TextField("Sitio o plan (ej: Museo del Prado)", text: $nombre)
-                // Sitúa en el mapa del día los planes nuevos (esta fila siempre está visible).
-                .task(id: UbicadorPlanes.sinBuscar(almacen: almacen, escapada: escapada, dia: diaActivo).map { $0.id }.joined(separator: ",")) {
-                    try? await Task.sleep(nanoseconds: 600_000_000)
-                    if Task.isCancelled { return }
-                    await UbicadorPlanes.situar(almacen: almacen, escapada: escapada, dia: diaActivo)
-                }
+                // Los planes nuevos se sitúan en el mapa desde la ficha entera (VistaDetalle,
+                // `UbicadorPlanes.situarViaje`): aquí solo funcionaba con esta fila en pantalla.
                 // «Poner hora» / «Cambiar hora, día o ubicación» se abre con `hoja = .horaPlan(…)`:
                 // la ventana va en la lista entera (VistaDetalle), así se abre aunque esta fila no se vea.
 

@@ -240,6 +240,28 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             }
         }
 
+        // La app caduca (firma gratuita de 7 días, CaducidadFirma.swift): el día antes a las
+        // 10:00 y, si da tiempo a reinstalarla, también ese mismo día a las 10:00.
+        if let caduca = FirmaApp.caducidad {
+            let hora = caduca.formatted(date: .omitted, time: .shortened)
+            let aLas = cal.component(.hour, from: caduca) == 1 ? "a la \(hora)" : "a las \(hora)"
+            avisos.append(Aviso(
+                id: "firma-1",
+                fecha: a(caduca.inicioDelDia.sumando(dias: -1), hora: 10),
+                titulo: "📲 La app caduca mañana",
+                cuerpo: "Caduca mañana \(aLas). Reinstálala antes con Sideloadly, encima de la que tienes (sin borrarla)."
+            ))
+            let mismoDia = a(caduca.inicioDelDia, hora: 10)
+            if caduca.timeIntervalSince(mismoDia) >= 3 * 3600 {
+                avisos.append(Aviso(
+                    id: "firma-0",
+                    fecha: mismoDia,
+                    titulo: "📲 La app caduca hoy \(aLas)",
+                    cuerpo: "Reinstálala antes con Sideloadly, encima de la que tienes (sin borrarla)."
+                ))
+            }
+        }
+
         return avisos
     }
 

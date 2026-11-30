@@ -4,6 +4,8 @@ import SwiftUI
 // GUÍA DEL DESTINO (Wikivoyage: libre, gratis y sin clave)
 //  · "Del aeropuerto al centro": la parte de Llegar › En avión.
 //  · "Qué ver": los sitios de la sección Ver, para pasarlos a vuestras ideas.
+//  · "Qué comer": la cocina local, los platos típicos y dónde comer y beber
+//    (secciones Comer y Beber), también para pasarlos a vuestras ideas.
 // Primero se busca en español; si falta algo, se completa con la versión inglesa.
 // Se guarda en el iPhone dos semanas.
 // ============================================================================
@@ -16,6 +18,13 @@ struct GuiaDestino: Codable, Equatable {
     var ver: [String] = []
     var verEnIngles = false
     var consultadaEn: Date = Date()
+    // Qué comer y beber. Opcionales: así se siguen leyendo las guías guardadas antes de
+    // existir (y si faltan, la guía se vuelve a pedir una vez para completarla).
+    var cocina: String? = nil               // la cocina local, en pocas líneas
+    var platos: [String]? = nil             // platos y bebidas típicos (en negrita en Comer)
+    var comer: [String]? = nil              // restaurantes de la sección Comer
+    var beber: [String]? = nil              // bares, cafés… de la sección Beber
+    var comidaEnIngles: Bool? = nil
 }
 
 @MainActor
@@ -46,7 +55,8 @@ final class ServicioGuias: ObservableObject {
     func cargar(destino: String, forzar: Bool = false) async {
         let c = Self.clave(destino)
         guard !c.isEmpty, !consultando.contains(c) else { return }
-        if !forzar, let g = guias[c], Date().timeIntervalSince(g.consultadaEn) < 14 * 24 * 3600 { return }
+        // (Una guía guardada antes de existir «Qué comer» no tiene `platos`: se vuelve a pedir.)
+        if !forzar, let g = guias[c], g.platos != nil, Date().timeIntervalSince(g.consultadaEn) < 14 * 24 * 3600 { return }
         if !forzar, let f = fallidaEn[c], Date().timeIntervalSince(f) < 3600 { return }
 
         consultando.insert(c)
@@ -59,8 +69,15 @@ final class ServicioGuias: ObservableObject {
             guia.llegar = Wikivoyage.textoAeropuerto(es.extracto, idioma: "es")
             guia.ver = Wikivoyage.sitios(es.wikitext, idioma: "es")
             tituloIngles = es.tituloIngles
+            // Qué comer y beber.
+            guia.platos = Wikivoyage.platos(es.wikitext, idioma: "es")
+            guia.comer = Wikivoyage.dondeComer(es.wikitext, idioma: "es")
+            guia.beber = Wikivoyage.dondeBeber(es.wikitext, idioma: "es")
+            guia.cocina = Wikivoyage.textoCocina(es.extracto, idioma: "es", sinLineasDe: guia.comer ?? [])
         }
-        if guia.llegar.isEmpty || guia.ver.count < 3 {
+        // Con menos de 3 nombres de comida en español, se completa también con la versión inglesa.
+        let pocaComida = (guia.platos ?? []).count + (guia.comer ?? []).count + (guia.beber ?? []).count < 3
+        if guia.llegar.isEmpty || guia.ver.count < 3 || pocaComida {
             if let en = await Wikivoyage.pagina(idioma: "en", titulo: tituloIngles ?? destino) {
                 if guia.llegar.isEmpty {
                     guia.llegar = Wikivoyage.textoAeropuerto(en.extracto, idioma: "en")
@@ -75,11 +92,28 @@ final class ServicioGuias: ObservableObject {
                     guia.titulo = en.titulo
                     guia.url = Wikivoyage.direccion(idioma: "en", titulo: en.titulo)
                 }
+                // Qué comer y beber: todo en inglés si en español casi no había nada.
+                if pocaComida {
+                    let platosIngles = Wikivoyage.platos(en.wikitext, idioma: "en")
+                    let comerIngles = Wikivoyage.dondeComer(en.wikitext, idioma: "en")
+                    let beberIngles = Wikivoyage.dondeBeber(en.wikitext, idioma: "en")
+                    let antes = (guia.platos ?? []).count + (guia.comer ?? []).count + (guia.beber ?? []).count
+                    if platosIngles.count + comerIngles.count + beberIngles.count > antes {
+                        guia.platos = platosIngles
+                        guia.comer = comerIngles
+                        guia.beber = beberIngles
+                        guia.cocina = Wikivoyage.textoCocina(en.extracto, idioma: "en", sinLineasDe: comerIngles)
+                        guia.comidaEnIngles = true
+                    }
+                }
             }
         }
         consultando.remove(c)
+        // Ya consultado (aunque no haya nada de comida): así no se vuelve a pedir cada vez.
+        if guia.platos == nil { guia.platos = [] }
 
-        guard !guia.titulo.isEmpty, !(guia.llegar.isEmpty && guia.ver.isEmpty) else {
+        let sinComida = (guia.platos ?? []).isEmpty && (guia.comer ?? []).isEmpty && (guia.beber ?? []).isEmpty
+        guard !guia.titulo.isEmpty, !(guia.llegar.isEmpty && guia.ver.isEmpty && sinComida) else {
             sinGuia.insert(c)
             fallidaEn[c] = Date()
             return
@@ -261,6 +295,89 @@ enum Wikivoyage {
     }
 }
 
+// MARK: Qué comer y beber
+
+extension Wikivoyage {
+    /// Subapartados de Comer y Beber que son categorías (precios, tipos de local…) y no sitios.
+    private static let categoriasComida: Set<String> = [
+        "economico", "economicos", "barato", "baratos", "precio medio", "precios medios", "medio",
+        "intermedio", "moderado", "caro", "caros", "lujo", "de lujo", "gama alta", "derrochar",
+        "restaurantes", "bares", "cafes", "cafeterias", "pubs", "discotecas", "vida nocturna",
+        "comida rapida", "mercados", "vegetariano", "vegetarianos", "heladerias", "cervecerias",
+        "budget", "mid range", "midrange", "splurge", "cafe", "bars", "clubs", "nightlife",
+        "fast food", "markets", "vegetarian", "breweries", "wine bars", "coffee", "nota", "note"
+    ]
+
+    /// Títulos de la sección Comer y de la sección Beber, según el idioma.
+    private static func titulosComer(_ idioma: String) -> [String] {
+        idioma == "es" ? ["Comer", "Gastronomía", "Gastronomia", "Dónde comer", "Donde comer"] : ["Eat"]
+    }
+
+    private static func titulosBeber(_ idioma: String) -> [String] {
+        idioma == "es" ? ["Beber", "Beber y salir", "Salir", "Vida nocturna", "Dónde beber", "Donde beber"] : ["Drink"]
+    }
+
+    /// Wikitext de la sección (== Comer ==) hasta la siguiente sección del mismo nivel.
+    private static func seccionWikitext(_ wikitext: String, titulos: [String]) -> String? {
+        let patronInicio = "(?mi)^==\\s*(?:" + titulos.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|") + ")\\s*==\\s*$"
+        guard let inicio = wikitext.range(of: patronInicio, options: .regularExpression) else { return nil }
+        let resto = wikitext[inicio.upperBound...]
+        let fin = resto.range(of: "(?m)^==[^=]", options: .regularExpression)?.lowerBound ?? resto.endIndex
+        return String(resto[..<fin])
+    }
+
+    /// Nombres limpios, sin repetir y sin categorías (como mucho `maximo`).
+    private static func nombresLimpios(_ brutos: [String], largoMaximo: Int, maximo: Int) -> [String] {
+        var lista: [String] = []
+        for bruto in brutos {
+            let n = limpiar(bruto)
+            guard n.count >= 3, n.count <= largoMaximo, !n.lowercased().contains("http") else { continue }
+            let clave = HorarioOSM.normalizar(n)
+            guard !categorias.contains(clave), !categoriasComida.contains(clave) else { continue }
+            if !lista.contains(where: { HorarioOSM.normalizar($0) == clave }) { lista.append(n) }
+        }
+        return Array(lista.prefix(maximo))
+    }
+
+    /// Platos y bebidas típicos: en Wikivoyage suelen ir en negrita dentro de Comer ('''goulash''').
+    static func platos(_ wikitext: String, idioma: String) -> [String] {
+        guard let seccion = seccionWikitext(wikitext, titulos: titulosComer(idioma)) else { return [] }
+        // Solo las negritas que no están dentro de una ficha de restaurante ({{eat|…}}).
+        let sinFichas = seccion.replacingOccurrences(of: "\\{\\{[^}]*\\}\\}", with: "", options: .regularExpression)
+        return nombresLimpios(coincidencias("'''([^'\\n]{3,40})'''", en: sinFichas), largoMaximo: 40, maximo: 12)
+    }
+
+    /// Restaurantes de la sección Comer (fichas {{eat | name=…}} o {{comer | nombre=…}}).
+    static func dondeComer(_ wikitext: String, idioma: String) -> [String] {
+        guard let seccion = seccionWikitext(wikitext, titulos: titulosComer(idioma)) else { return [] }
+        return nombresLimpios(coincidencias("\\|\\s*(?:name|nombre)\\s*=\\s*([^|\\n}]+)", en: seccion), largoMaximo: 60, maximo: 12)
+    }
+
+    /// Bares, cafés y sitios para salir de la sección Beber.
+    static func dondeBeber(_ wikitext: String, idioma: String) -> [String] {
+        guard let seccion = seccionWikitext(wikitext, titulos: titulosBeber(idioma)) else { return [] }
+        let fichas = coincidencias("\\|\\s*(?:name|nombre)\\s*=\\s*([^|\\n}]+)", en: seccion)
+        let negritas = coincidencias("'''([^'\\n]{3,60})'''", en: seccion)
+        return nombresLimpios(fichas + negritas, largoMaximo: 60, maximo: 10)
+    }
+
+    /// La cocina local en pocas líneas: el principio de la sección Comer, sin las líneas
+    /// de restaurantes (`sinLineasDe`: sus nombres) ni las de teléfonos y enlaces.
+    static func textoCocina(_ extracto: String, idioma: String, sinLineasDe restaurantes: [String]) -> String {
+        let titulos = titulosComer(idioma).map { $0.lowercased() }
+        guard let seccion = secciones(extracto).first(where: { $0.nivel == 2 && titulos.contains($0.titulo.lowercased()) })
+        else { return "" }
+        let nombres = restaurantes.map { HorarioOSM.normalizar($0) }.filter { $0.count >= 4 }
+        let parrafos = seccion.texto.components(separatedBy: "\n").filter { linea in
+            // Párrafos de verdad: largos, sin teléfonos ni enlaces y sin nombres de restaurantes.
+            guard linea.count >= 80, !linea.contains("☏"), !linea.lowercased().contains("http") else { return false }
+            let normalizada = HorarioOSM.normalizar(linea)
+            return !nombres.contains { normalizada.contains($0) }
+        }.prefix(2)
+        return String(parrafos.joined(separator: "\n\n").prefix(600))
+    }
+}
+
 // ============================================================================
 // SECCIÓN DE LA PESTAÑA LISTA
 // ============================================================================
@@ -309,7 +426,7 @@ struct SeccionGuiaDestino: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Guía de \(destino)")
                                 .font(.subheadline.weight(.semibold))
-                            Text("Del aeropuerto al centro y qué ver · Wikivoyage")
+                            Text("Del aeropuerto al centro, qué ver y qué comer · Wikivoyage")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -369,10 +486,54 @@ struct SeccionGuiaDestino: View {
             }
         }
 
+        // Qué comer y beber (secciones Comer y Beber de Wikivoyage).
+        let enIngles = g.comidaEnIngles == true ? " (en inglés)" : ""
+        if let cocina = g.cocina, !cocina.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("🥘 La cocina de aquí\(enIngles)")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                Text(cocina)
+                    .font(.caption)
+                    .lineLimit(10)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            .padding(.vertical, 2)
+        }
+        listaParaIdeas("😋 Platos típicos\(enIngles) · toca + para probarlo", nombres: g.platos ?? [], textoIdea: { "😋 Probar \($0)" })
+        listaParaIdeas("🍽️ Dónde comer\(enIngles)", nombres: g.comer ?? [], textoIdea: { "🍽️ Comer en \($0)" })
+        listaParaIdeas("🍷 Dónde tomar algo\(enIngles)", nombres: g.beber ?? [], textoIdea: { "🍷 Tomar algo en \($0)" })
+
         if let url = URL(string: g.url) {
             Link(destination: url) {
                 Label("Abrir la guía completa en Wikivoyage", systemImage: "safari")
                     .font(.subheadline)
+            }
+        }
+    }
+
+    /// Título y una fila por nombre, con + para pasarlo a vuestras ideas (✓ si ya está).
+    @ViewBuilder
+    private func listaParaIdeas(_ titulo: String, nombres: [String], textoIdea: @escaping (String) -> String) -> some View {
+        if !nombres.isEmpty {
+            Text(titulo)
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+            ForEach(nombres, id: \.self) { nombre in
+                let yaEsta = estaEnIdeas(nombre)
+                HStack {
+                    Text(nombre)
+                        .font(.subheadline)
+                    Spacer()
+                    Button {
+                        if !yaEsta { anadirIdea(texto: textoIdea(nombre)) }
+                    } label: {
+                        Image(systemName: yaEsta ? "checkmark.circle.fill" : "plus.circle")
+                            .foregroundStyle(yaEsta ? Color.green : Color.accentColor)
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
         }
     }
@@ -386,6 +547,15 @@ struct SeccionGuiaDestino: View {
         var idea = Idea()
         idea.escapadaId = escapada.id
         idea.texto = "📍 \(sitio)"
+        idea.autorId = sesion.miId
+        almacen.guardar(idea, en: .ideas)
+    }
+
+    /// Como `anadirIdea`, pero con el texto ya completo («😋 Probar goulash»).
+    private func anadirIdea(texto: String) {
+        var idea = Idea()
+        idea.escapadaId = escapada.id
+        idea.texto = texto
         idea.autorId = sesion.miId
         almacen.guardar(idea, en: .ideas)
     }

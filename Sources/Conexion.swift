@@ -40,6 +40,14 @@ struct BannerSinConexion: View {
                 texto: "Podéis seguir usando la app con normalidad: los cambios se guardan en este iPhone y se sincronizan solos al volver la conexión.",
                 color: .orange
             )
+        } else if almacen.nubeConProblemas {
+            // Hay internet, pero la nube no contesta o no acepta los cambios (Almacen.comprobarNube).
+            aviso(
+                icono: "exclamationmark.icloud",
+                titulo: almacen.subidaAtascada ? "Los cambios no llegan a la nube" : "La nube no responde",
+                texto: "Hay internet, pero la nube no contesta. Puede que este wifi no tenga internet de verdad o que Google esté rechazando la app: mira Ajustes › Diagnóstico. Lo que hagáis se guarda en este iPhone; no borres la app.",
+                color: .red
+            )
         } else if almacen.subidaRetrasada {
             aviso(
                 icono: "arrow.triangle.2.circlepath",

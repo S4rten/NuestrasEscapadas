@@ -65,6 +65,18 @@ struct RaizView: View {
                         if Task.isCancelled || !almacen.escapadasCargadas { return }
                         await Avisos.compartido.reprogramar(almacen: almacen, miId: sesion.miId)
                     }
+                    // Copia automática semanal (CopiaAutomatica.swift), cuando ya han llegado los datos.
+                    .task(id: almacen.escapadasCargadas) {
+                        guard almacen.escapadasCargadas else { return }
+                        // Espera (como mucho 30 s) a que lleguen todas las colecciones.
+                        var esperas = 0
+                        while !almacen.todoCargado && esperas < 30 && !Task.isCancelled {
+                            try? await Task.sleep(nanoseconds: 1_000_000_000)
+                            esperas += 1
+                        }
+                        if Task.isCancelled || !almacen.todoCargado { return }
+                        await CopiaAutomatica.hacerSiToca(almacen: almacen, codigo: sesion.codigo)
+                    }
             }
         }
         .onAppear {

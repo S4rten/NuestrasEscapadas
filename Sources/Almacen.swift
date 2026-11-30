@@ -77,9 +77,102 @@ final class Almacen {
     private(set) var subidaRetrasada = false
     @ObservationIgnored private var tareaAvisoSubida: Task<Void, Never>? = nil
 
+    // MARK: Salud de la nube (para no decir «Sincronizado» si no lo está)
+    // «estado» solo dice si los datos han llegado, y pueden llegar de la copia guardada
+    // en el iPhone aunque la nube no conteste (por ejemplo, si Google rechaza la app).
+
+    /// true cuando la nube ha contestado a todas las colecciones (no solo la copia del iPhone).
+    private(set) var nubeConfirmada = false
+    /// true si hay internet y la nube lleva más de 1 min sin contestar.
+    private(set) var nubeSinRespuesta = false
+    /// true si hay internet y los cambios llevan más de 2 min sin subir.
+    private(set) var subidaAtascada = false
+    /// Desde cuándo hay cambios sin subir (nil si no hay ninguno).
+    @ObservationIgnored private(set) var pendientesDesde: Date? = nil
+    /// Desde cuándo la nube no contesta (nil si está al día).
+    @ObservationIgnored private(set) var sinConfirmarDesde: Date? = nil
+    @ObservationIgnored private var desdeCachePorColeccion: [String: Bool] = [:]
+    @ObservationIgnored private var coleccionesEscuchadas = 0
+    @ObservationIgnored private var conConexionDesde: Date? = nil
+    @ObservationIgnored private var ultimaComprobacion: Date? = nil
+    @ObservationIgnored private var tareaVigilancia: Task<Void, Never>? = nil
+
+    /// Algo va mal con la nube aunque haya internet (aviso rojo).
+    var nubeConProblemas: Bool { subidaAtascada || nubeSinRespuesta }
+
+    /// Punto verde: conectado, la nube ha contestado y no hay cambios atascados.
+    var nubeAlDia: Bool { estado == .enVivo && nubeConfirmada && !nubeConProblemas }
+
+    /// Todas las colecciones han llegado al menos una vez (de la nube o de la copia del iPhone).
+    var todoCargado: Bool {
+        coleccionesEscuchadas > 0 && desdeCachePorColeccion.count >= coleccionesEscuchadas
+    }
+
+    /// Texto del estado para Ajustes y Diagnóstico.
+    var textoEstadoNube: String {
+        guard estado == .enVivo else { return estado.texto }
+        if !MonitorConexion.compartido.hayConexion { return "Sin conexión: usando lo guardado en este iPhone" }
+        if subidaAtascada { return "Los cambios no llegan a la nube" }
+        if nubeSinRespuesta { return "La nube no responde" }
+        if !nubeConfirmada { return "Esperando a la nube…" }
+        return "Sincronizado"
+    }
+
     private func cambiarPendientes(_ valor: Bool) {
         cambiosPendientes = valor
+        pendientesDesde = valor ? Date() : nil
+        if !valor && subidaAtascada { subidaAtascada = false }
         programarAvisoSubida()
+    }
+
+    /// La nube está al día si TODAS las colecciones han contestado desde el servidor.
+    private func actualizarNubeConfirmada() {
+        let confirmada = todoCargado && !desdeCachePorColeccion.values.contains(true)
+        guard confirmada != nubeConfirmada else { return }
+        nubeConfirmada = confirmada
+        if confirmada {
+            sinConfirmarDesde = nil
+            if nubeSinRespuesta { nubeSinRespuesta = false }
+        } else {
+            sinConfirmarDesde = Date()
+        }
+    }
+
+    /// Cada 15 s mira si, habiendo internet, la nube no contesta o los cambios no suben.
+    private func vigilarNube() {
+        tareaVigilancia?.cancel()
+        ultimaComprobacion = nil
+        tareaVigilancia = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard !Task.isCancelled, let self = self else { return }
+                self.comprobarNube()
+            }
+        }
+    }
+
+    private func comprobarNube() {
+        let ahora = Date()
+        // Si la app ha estado en segundo plano (el reloj ha saltado), se cuenta la conexión
+        // desde ahora: al volver, la nube necesita unos segundos para ponerse al día.
+        if let ultima = ultimaComprobacion, ahora.timeIntervalSince(ultima) > 40 {
+            conConexionDesde = nil
+        }
+        ultimaComprobacion = ahora
+        if MonitorConexion.compartido.hayConexion {
+            if conConexionDesde == nil { conConexionDesde = ahora }
+        } else {
+            conConexionDesde = nil
+        }
+        /// true si lleva más de `segundos` así, contando solo el tiempo con internet.
+        func llevaMasDe(_ segundos: TimeInterval, desde fecha: Date?) -> Bool {
+            guard let fecha = fecha, let conexion = conConexionDesde else { return false }
+            return ahora.timeIntervalSince(max(fecha, conexion)) > segundos
+        }
+        let atascada = cambiosPendientes && llevaMasDe(120, desde: pendientesDesde)
+        let sinRespuesta = !nubeConfirmada && llevaMasDe(60, desde: sinConfirmarDesde)
+        if atascada != subidaAtascada { subidaAtascada = atascada }
+        if sinRespuesta != nubeSinRespuesta { nubeSinRespuesta = sinRespuesta }
     }
 
     private func programarAvisoSubida() {
@@ -250,6 +343,10 @@ final class Almacen {
         escuchar(.aportaciones, en: base, destino: \Almacen.aportaciones)
         escuchar(.entradas, en: base, destino: \Almacen.entradas)
         escucharMiembros(en: base)
+
+        // Desde ya se vigila que la nube conteste de verdad (no solo la copia del iPhone).
+        sinConfirmarDesde = Date()
+        vigilarNube()
     }
 
     func desconectar() {
@@ -284,6 +381,14 @@ final class Almacen {
         pendientesPorColeccion = [:]
         leidos = [:]
         cambiarPendientes(false)
+        tareaVigilancia?.cancel()
+        tareaVigilancia = nil
+        desdeCachePorColeccion = [:]
+        coleccionesEscuchadas = 0
+        conConexionDesde = nil
+        sinConfirmarDesde = nil
+        if nubeConfirmada { nubeConfirmada = false }
+        if nubeSinRespuesta { nubeSinRespuesta = false }
         fotosDescargadas = [:]
         fotosEnDescarga = []
         miembros = []
@@ -308,6 +413,9 @@ final class Almacen {
                 self.pendientesPorColeccion[coleccion.rawValue] = snapshot.metadata.hasPendingWrites
                 let hayPendientes = self.pendientesPorColeccion.values.contains(true)
                 if hayPendientes != self.cambiosPendientes { self.cambiarPendientes(hayPendientes) }
+                // isFromCache: estos datos salen de la copia del iPhone (la nube aún no ha contestado).
+                self.desdeCachePorColeccion[coleccion.rawValue] = snapshot.metadata.isFromCache
+                self.actualizarNubeConfirmada()
 
                 // Solo ha cambiado el estado de subida (ningún dato nuevo): no hay nada
                 // que volver a leer ni que redibujar.
@@ -345,6 +453,7 @@ final class Almacen {
             }
         }
         listeners.append(registro)
+        coleccionesEscuchadas += 1
     }
 
     /// Conectado y al día. Solo se cambia si hace falta (cada cambio redibuja lo que lo usa).
