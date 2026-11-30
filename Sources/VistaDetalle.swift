@@ -40,6 +40,10 @@ enum HojaDetalle: Identifiable {
     case fotoReto(Reto)
     case billetes(reservaId: String, titulo: String)
     case editar
+    // Se abren desde filas de la lista: van aquí (en la lista entera) y no colgadas de
+    // una fila, porque una fila que no está en pantalla no puede abrir nada.
+    case horaPlan(Actividad)                // poner o cambiar la hora, el día o la ubicación de un plan
+    case opcion(Opcion)                     // editar una opción
 
     var id: String {
         switch self {
@@ -53,12 +57,14 @@ enum HojaDetalle: Identifiable {
         case .fotoReto(let r): return "reto-foto-\(r.id)"
         case .billetes(let reservaId, _): return "billetes-\(reservaId)"
         case .editar: return "editar"
+        case .horaPlan(let a): return "horaPlan-\(a.id)"
+        case .opcion(let o): return "opcion-\(o.id)"
         }
     }
 }
 
 struct DetalleEscapadaView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
@@ -291,6 +297,10 @@ struct DetalleEscapadaView: View {
             BilletesView(escapada: e, reservaId: reservaId, titulo: titulo)
         case .editar:
             NuevaEscapadaView(existente: e)
+        case .horaPlan(let a):
+            FormularioHoraPlan(actividad: a, escapada: e)
+        case .opcion(let o):
+            FormularioOpcion(opcion: o)
         }
     }
 }

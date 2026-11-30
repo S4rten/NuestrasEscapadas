@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Sección de la pestaña Recuerdo: puntuar cada plan y alojamiento del viaje.
 struct SeccionValorarPlanes: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     let escapada: Escapada
 
     var body: some View {
@@ -64,7 +64,7 @@ struct SeccionValorarPlanes: View {
 
 /// Texto para compartir con amigos con los sitios recomendados del viaje.
 struct SeccionGuiaAmigos: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     let escapada: Escapada
 
     var body: some View {
@@ -143,7 +143,7 @@ enum GuiaViaje {
 // ============================================================================
 
 struct FavoritosView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @State private var soloRepetir = false
 

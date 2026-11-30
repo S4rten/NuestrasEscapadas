@@ -256,27 +256,34 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
 extension Almacen {
     /// Resumen de todo lo que afecta a los avisos: si cambia, se reprograman.
-    var firmaAvisos: String {
-        var partes: [String] = []
+    /// Es un número hecho con los mismos datos de antes (más rápido que juntar un texto enorme
+    /// cada vez que cambia algo).
+    var firmaAvisos: Int {
+        var h = Hasher()
         for e in escapadas {
-            partes.append("e\(e.id)\(e.fechaInicio.timeIntervalSince1970)\(e.titulo)\(e.esSorpresa)\(e.diasRevelarAntes)")
+            h.combine("e"); h.combine(e.id); h.combine(e.fechaInicio); h.combine(e.titulo)
+            h.combine(e.esSorpresa); h.combine(e.diasRevelarAntes)
         }
-        for v in vuelos { partes.append("v\(v.id)\(v.fechaHoraSalida.timeIntervalSince1970)\(v.terminalPuerta)") }
-        for t in trenes { partes.append("t\(t.id)\(t.fechaHoraSalida.timeIntervalSince1970)") }
-        for h in alojamientos { partes.append("h\(h.id)\(h.entrada.timeIntervalSince1970)\(h.salida.timeIntervalSince1970)") }
-        for en in entradas { partes.append("n\(en.id)\(en.fecha.timeIntervalSince1970)\(en.conFecha)\(en.conHora)\(en.nombre)") }
+        for v in vuelos { h.combine("v"); h.combine(v.id); h.combine(v.fechaHoraSalida); h.combine(v.terminalPuerta) }
+        for t in trenes { h.combine("t"); h.combine(t.id); h.combine(t.fechaHoraSalida) }
+        for aloj in alojamientos { h.combine("h"); h.combine(aloj.id); h.combine(aloj.entrada); h.combine(aloj.salida) }
+        for en in entradas {
+            h.combine("n"); h.combine(en.id); h.combine(en.fecha); h.combine(en.conFecha)
+            h.combine(en.conHora); h.combine(en.nombre)
+        }
         for a in actividades {
-            partes.append("a\(a.id)\(a.hora?.timeIntervalSince1970 ?? 0)\(a.todoElDia)\(a.completada)\(a.dia)")
+            h.combine("a"); h.combine(a.id); h.combine(a.hora); h.combine(a.todoElDia)
+            h.combine(a.completada); h.combine(a.dia)
         }
-        for f in fechasEspeciales { partes.append("f\(f.id)\(f.fecha.timeIntervalSince1970)\(f.titulo)") }
-        partes.append("c\(checklist.filter { !$0.completado }.count)")
-        return partes.joined(separator: "|")
+        for f in fechasEspeciales { h.combine("f"); h.combine(f.id); h.combine(f.fecha); h.combine(f.titulo) }
+        h.combine(checklist.filter { !$0.completado }.count)
+        return h.finalize()
     }
 }
 
 /// Ajustes de los avisos (sección dentro de Ajustes).
 struct SeccionAjustesAvisos: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @ObservedObject private var avisos = Avisos.compartido
 

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import FirebaseAuth
 import FirebaseFirestore
 
@@ -6,6 +7,14 @@ import FirebaseFirestore
 // ALMACÉN: sincronización en tiempo real con Firestore.
 // Cada vuelo, gasto, tarea, etc. es su PROPIO documento, así que si los dos
 // editáis a la vez nadie pisa el trabajo del otro.
+//
+// Rendimiento:
+//  · @Observable: cada pantalla se redibuja solo cuando cambia lo que usa
+//    (por ejemplo, un gasto nuevo ya no redibuja el mapa del Plan ni las fotos).
+//  · Cuando un cambio solo confirma que algo ya llegó a la nube (sin datos
+//    nuevos), no se vuelve a leer ni a redibujar nada.
+//  · Al cambiar un documento solo se vuelve a leer ese documento; los demás
+//    se reutilizan tal cual.
 // ============================================================================
 
 enum EstadoNube: Equatable {
@@ -27,43 +36,51 @@ enum EstadoNube: Equatable {
 }
 
 @MainActor
-final class Almacen: ObservableObject {
-    @Published private(set) var escapadas: [Escapada] = []
-    @Published private(set) var vuelos: [Vuelo] = []
-    @Published private(set) var trenes: [TrenViaje] = []
-    @Published private(set) var alojamientos: [Alojamiento] = []
-    @Published private(set) var gastos: [Gasto] = []
-    @Published private(set) var checklist: [ItemChecklist] = []
-    @Published private(set) var actividades: [Actividad] = []
-    @Published private(set) var ideas: [Idea] = []
-    @Published private(set) var retos: [Reto] = []
-    @Published private(set) var pagos: [PagoPareja] = []
-    @Published private(set) var fechasEspeciales: [FechaEspecial] = []
-    @Published private(set) var deseos: [Deseo] = []
-    @Published private(set) var accesos: [Acceso] = []
-    @Published private(set) var novedades: [Novedad] = []
-    @Published private(set) var billetes: [Billete] = []
-    @Published private(set) var opciones: [Opcion] = []
-    @Published private(set) var huchas: [Hucha] = []
-    @Published private(set) var aportaciones: [Aportacion] = []
-    @Published private(set) var entradas: [Entrada] = []
+@Observable
+final class Almacen {
+    private(set) var escapadas: [Escapada] = []
+    private(set) var vuelos: [Vuelo] = []
+    private(set) var trenes: [TrenViaje] = []
+    private(set) var alojamientos: [Alojamiento] = []
+    private(set) var gastos: [Gasto] = []
+    private(set) var checklist: [ItemChecklist] = []
+    private(set) var actividades: [Actividad] = []
+    private(set) var ideas: [Idea] = []
+    private(set) var retos: [Reto] = []
+    private(set) var pagos: [PagoPareja] = []
+    private(set) var fechasEspeciales: [FechaEspecial] = []
+    private(set) var deseos: [Deseo] = []
+    private(set) var accesos: [Acceso] = []
+    private(set) var novedades: [Novedad] = []
+    private(set) var billetes: [Billete] = []
+    private(set) var opciones: [Opcion] = []
+    private(set) var huchas: [Hucha] = []
+    private(set) var aportaciones: [Aportacion] = []
+    private(set) var entradas: [Entrada] = []
     /// Imágenes de billetes ya descargadas, por ID. Solo se bajan cuando se ven.
-    @Published private(set) var billetesDescargados: [String: Data] = [:]
+    private(set) var billetesDescargados: [String: Data] = [:]
     /// true si el espacio no admite iPhones nuevos (se cambia en Ajustes).
-    @Published private(set) var espacioCerrado = false
+    private(set) var espacioCerrado = false
     /// Clave gratuita de AeroDataBox (RapidAPI) para traer horarios de vuelos.
     /// Va en el documento del espacio, así la usan los dos iPhones.
-    @Published private(set) var claveVuelos = ""
+    private(set) var claveVuelos = ""
+    /// Clave de Google Maps para el mapa del día del Plan (vacía = mapa de Apple).
+    /// Va también en el documento del espacio, así la usan los dos iPhones.
+    private(set) var claveMapas = ""
     /// UID anónimo de Firebase de este iPhone.
-    @Published private(set) var miUid = ""
+    private(set) var miUid = ""
     /// true mientras haya cambios guardados en este iPhone que aún no han llegado a la nube.
-    @Published private(set) var cambiosPendientes = false {
-        didSet { programarAvisoSubida() }
-    }
+    /// (Se cambia siempre con `cambiarPendientes`, que también programa el aviso.)
+    private(set) var cambiosPendientes = false
     /// Como `cambiosPendientes`, pero solo si llevan más de 3 s sin subir
     /// (así el aviso no parpadea con cada cambio normal hecho con conexión).
-    @Published private(set) var subidaRetrasada = false
-    private var tareaAvisoSubida: Task<Void, Never>? = nil
+    private(set) var subidaRetrasada = false
+    @ObservationIgnored private var tareaAvisoSubida: Task<Void, Never>? = nil
+
+    private func cambiarPendientes(_ valor: Bool) {
+        cambiosPendientes = valor
+        programarAvisoSubida()
+    }
 
     private func programarAvisoSubida() {
         tareaAvisoSubida?.cancel()
@@ -78,18 +95,22 @@ final class Almacen: ObservableObject {
         }
     }
     /// Fotos de retos ya descargadas, por `Reto.claveFoto`. Solo se bajan cuando se ven.
-    @Published private(set) var fotosDescargadas: [String: Data] = [:]
-    @Published private(set) var miembros: [Miembro] = []
-    @Published private(set) var estado: EstadoNube = .desconectado
-    @Published private(set) var escapadasCargadas = false
+    private(set) var fotosDescargadas: [String: Data] = [:]
+    private(set) var miembros: [Miembro] = []
+    private(set) var estado: EstadoNube = .desconectado
+    private(set) var escapadasCargadas = false
 
-    private var listeners: [ListenerRegistration] = []
-    private var codigo = ""
-    private var fotosEnDescarga: Set<String> = []
-    private var billetesEnDescarga: Set<String> = []
-    private var pendientesPorColeccion: [String: Bool] = [:]
-    private var miId = ""
-    private var novedadesLimpiadas = false
+    // Control interno (no se ve en pantalla: no hace falta vigilarlo).
+    @ObservationIgnored private var listeners: [ListenerRegistration] = []
+    @ObservationIgnored private var codigo = ""
+    @ObservationIgnored private var fotosEnDescarga: Set<String> = []
+    @ObservationIgnored private var billetesEnDescarga: Set<String> = []
+    @ObservationIgnored private var pendientesPorColeccion: [String: Bool] = [:]
+    @ObservationIgnored private var miId = ""
+    @ObservationIgnored private var novedadesLimpiadas = false
+    /// Lo ya leído de cada colección, por ID de documento: al llegar un cambio solo se
+    /// vuelven a leer los documentos que han cambiado (el resto se reutiliza).
+    @ObservationIgnored private var leidos: [Coleccion: [String: Any]] = [:]
 
     // MARK: Seguridad (inicio de sesión anónimo)
     // Cada iPhone inicia sesión de forma anónima e invisible en Firebase. Las reglas
@@ -161,6 +182,19 @@ final class Almacen: ObservableObject {
             .setData(["claveVuelos": limpia], merge: true) { [weak self] error in
                 if let error = error {
                     Task { @MainActor in self?.registrarFallo(error, "guardar la clave de horarios") }
+                }
+            }
+    }
+
+    /// Guarda (o quita, si va vacía) la clave de Google Maps para los dos iPhones.
+    func guardarClaveMapas(_ clave: String) {
+        guard !codigo.isEmpty else { return }
+        let limpia = clave.recortado
+        claveMapas = limpia
+        Firestore.firestore().collection("parejas").document(codigo)
+            .setData(["claveMapas": limpia], merge: true) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "guardar la clave de Google Maps") }
                 }
             }
     }
@@ -245,9 +279,11 @@ final class Almacen: ObservableObject {
         billetesEnDescarga = []
         espacioCerrado = false
         claveVuelos = ""
+        claveMapas = ""
         novedadesLimpiadas = false
         pendientesPorColeccion = [:]
-        cambiosPendientes = false
+        leidos = [:]
+        cambiarPendientes(false)
         fotosDescargadas = [:]
         fotosEnDescarga = []
         miembros = []
@@ -268,27 +304,53 @@ final class Almacen: ObservableObject {
                     self.estado = .error("Error de sincronización: \(error.localizedDescription)")
                     return
                 }
-                if let metadatos = snapshot?.metadata {
-                    self.pendientesPorColeccion[coleccion.rawValue] = metadatos.hasPendingWrites
-                    let hayPendientes = self.pendientesPorColeccion.values.contains(true)
-                    if hayPendientes != self.cambiosPendientes { self.cambiosPendientes = hayPendientes }
+                guard let snapshot = snapshot else { return }
+                self.pendientesPorColeccion[coleccion.rawValue] = snapshot.metadata.hasPendingWrites
+                let hayPendientes = self.pendientesPorColeccion.values.contains(true)
+                if hayPendientes != self.cambiosPendientes { self.cambiarPendientes(hayPendientes) }
+
+                // Solo ha cambiado el estado de subida (ningún dato nuevo): no hay nada
+                // que volver a leer ni que redibujar.
+                let cambios = snapshot.documentChanges
+                if cambios.isEmpty, self.leidos[coleccion] != nil {
+                    self.marcarEnVivo(coleccion)
+                    return
                 }
-                guard let documentos = snapshot?.documents else { return }
+
+                // Solo se leen los documentos que han cambiado; los demás se reutilizan.
+                let cambiados = Set(cambios.map { $0.document.documentID })
+                let anteriores = self.leidos[coleccion] ?? [:]
+                var leidosAhora: [String: Any] = [:]
                 var elementos: [T] = []
-                for documento in documentos {
+                elementos.reserveCapacity(snapshot.documents.count)
+                for documento in snapshot.documents {
+                    let docId = documento.documentID
+                    if !cambiados.contains(docId), let anterior = anteriores[docId] as? T {
+                        elementos.append(anterior)
+                        leidosAhora[docId] = anterior
+                        continue
+                    }
                     do {
-                        elementos.append(try documento.data(as: T.self))
+                        let valor = try documento.data(as: T.self)
+                        elementos.append(valor)
+                        leidosAhora[docId] = valor
                     } catch {
                         print("No se pudo leer un documento de \(coleccion.rawValue): \(error)")
                     }
                 }
+                self.leidos[coleccion] = leidosAhora
                 self[keyPath: destino] = elementos
-                self.estado = .enVivo
-                if coleccion == .escapadas { self.escapadasCargadas = true }
+                self.marcarEnVivo(coleccion)
                 if coleccion == .novedades { self.limpiarNovedadesAntiguas() }
             }
         }
         listeners.append(registro)
+    }
+
+    /// Conectado y al día. Solo se cambia si hace falta (cada cambio redibuja lo que lo usa).
+    private func marcarEnVivo(_ coleccion: Coleccion) {
+        if estado != .enVivo { estado = .enVivo }
+        if coleccion == .escapadas && !escapadasCargadas { escapadasCargadas = true }
     }
 
     /// Escucha el documento del propio espacio (de momento solo el candado "cerrado").
@@ -296,9 +358,12 @@ final class Almacen: ObservableObject {
         let registro = base.addSnapshotListener { [weak self] snapshot, _ in
             let cerrado = (snapshot?.data()?["cerrado"] as? Bool) ?? false
             let clave = (snapshot?.data()?["claveVuelos"] as? String) ?? ""
+            let mapas = (snapshot?.data()?["claveMapas"] as? String) ?? ""
             Task { @MainActor in
-                self?.espacioCerrado = cerrado
-                self?.claveVuelos = clave
+                guard let self = self else { return }
+                if self.espacioCerrado != cerrado { self.espacioCerrado = cerrado }
+                if self.claveVuelos != clave { self.claveVuelos = clave }
+                if self.claveMapas != mapas { self.claveMapas = mapas }
             }
         }
         listeners.append(registro)
@@ -315,7 +380,8 @@ final class Almacen: ObservableObject {
                     let nombre = (documento.data()["nombre"] as? String) ?? "Sin nombre"
                     lista.append(Miembro(id: documento.documentID, nombre: nombre))
                 }
-                self.miembros = lista.sorted { $0.nombre.lowercased() < $1.nombre.lowercased() }
+                let ordenada = lista.sorted { $0.nombre.lowercased() < $1.nombre.lowercased() }
+                if ordenada != self.miembros { self.miembros = ordenada }
             }
         }
         listeners.append(registro)

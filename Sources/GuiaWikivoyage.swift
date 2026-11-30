@@ -266,7 +266,7 @@ enum Wikivoyage {
 // ============================================================================
 
 struct SeccionGuiaDestino: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @ObservedObject private var servicio = ServicioGuias.compartido
     let escapada: Escapada

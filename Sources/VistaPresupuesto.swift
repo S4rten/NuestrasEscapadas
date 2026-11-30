@@ -157,7 +157,7 @@ struct SeccionGastosPorDia: View {
 }
 
 struct SeccionGastosDelDia: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     let escapada: Escapada

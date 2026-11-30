@@ -98,7 +98,7 @@ private struct GrupoNovedad: Identifiable {
 }
 
 struct NovedadesView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var visto = VistoReciente.compartido
@@ -219,7 +219,7 @@ struct NovedadesView: View {
 
 /// Campana para la barra de arriba, con punto rojo si hay algo nuevo de tu pareja.
 struct BotonNovedades: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @ObservedObject private var visto = VistoReciente.compartido
     let accion: () -> Void
@@ -239,7 +239,7 @@ struct BotonNovedades: View {
 
 /// Punto rojo en una escapada con cambios de tu pareja que aún no has visto.
 struct PuntoNovedad: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @ObservedObject private var visto = VistoReciente.compartido
     let escapadaId: String

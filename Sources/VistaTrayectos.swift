@@ -209,7 +209,7 @@ enum Ambiente {
 }
 
 struct SeccionPlanB: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @ObservedObject private var tiempo = ServicioTiempo.compartido
     let escapada: Escapada
     let dia: Int

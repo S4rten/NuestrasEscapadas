@@ -7,7 +7,7 @@ import UIKit
 // ============================================================================
 
 struct AjustesView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @EnvironmentObject var divisas: ServicioDivisas
     @Environment(\.dismiss) private var dismiss
@@ -131,6 +131,9 @@ struct AjustesView: View {
 
                 SeccionClaveVuelos()
 
+                // Mapa del día del Plan con Google Maps (MapaGoogle.swift).
+                SeccionClaveMapas()
+
                 Section {
                     Button {
                         Task { await divisas.actualizar() }
@@ -202,7 +205,7 @@ struct AjustesView: View {
 // ============================================================================
 
 struct SeccionSeguridad: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @State private var revocando: Acceso? = nil
 

@@ -10,7 +10,7 @@ import UIKit
 
 /// Botón pequeño bajo cada reserva: "🎫 Billetes (2)".
 struct BotonBilletes: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     let reservaId: String
     let titulo: String
     @Binding var hoja: HojaDetalle?
@@ -31,7 +31,7 @@ struct BotonBilletes: View {
 }
 
 struct BilletesView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
@@ -248,14 +248,17 @@ struct BilletesView: View {
 }
 
 struct MiniaturaBillete: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
+    @Environment(\.displayScale) private var escala
     let billete: Billete
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color(uiColor: .tertiarySystemFill))
-            if let datos = almacen.billetesDescargados[billete.id], let imagen = UIImage(data: datos) {
+            // Miniatura del tamaño justo (la casilla mide como mucho unos 180 puntos), preparada una vez.
+            if let datos = almacen.billetesDescargados[billete.id],
+               let imagen = CacheImagenes.miniatura(datos, clave: "billete-\(billete.id)", ladoPixeles: 180 * escala) {
                 Image(uiImage: imagen)
                     .resizable()
                     .scaledToFill()
@@ -272,7 +275,7 @@ struct MiniaturaBillete: View {
 
 /// Pantalla completa con zoom y el brillo al máximo (para escanear el QR).
 struct VisorBillete: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @Environment(\.dismiss) private var dismiss
     let billete: Billete
 
@@ -288,7 +291,9 @@ struct VisorBillete: View {
         NavigationStack {
             ZStack {
                 Color.white.ignoresSafeArea()
-                if let datos = almacen.billetesDescargados[billete.id], let imagen = UIImage(data: datos) {
+                // Descodificada una sola vez (no en cada redibujado, por ejemplo al hacer zoom).
+                if let datos = almacen.billetesDescargados[billete.id],
+                   let imagen = CacheImagenes.completa(datos, clave: "billete-\(billete.id)") {
                     Image(uiImage: imagen)
                         .resizable()
                         .scaledToFit()
@@ -316,7 +321,8 @@ struct VisorBillete: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Cerrar") { dismiss() }
                 }
-                if let datos = almacen.billetesDescargados[billete.id], let imagen = UIImage(data: datos) {
+                if let datos = almacen.billetesDescargados[billete.id],
+                   let imagen = CacheImagenes.completa(datos, clave: "billete-\(billete.id)") {
                     ToolbarItem(placement: .topBarLeading) {
                         ShareLink(item: Image(uiImage: imagen), preview: SharePreview(billete.titulo, image: Image(uiImage: imagen)))
                     }

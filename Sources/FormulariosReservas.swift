@@ -7,7 +7,7 @@ import SwiftUI
 // MARK: - Vuelo
 
 struct FormularioVuelo: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
@@ -412,7 +412,7 @@ private func urlOperadoraTren(_ operadora: String) -> String {
 }
 
 struct FormularioTren: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
@@ -536,7 +536,7 @@ struct FormularioTren: View {
 // MARK: - Alojamiento
 
 struct FormularioAlojamiento: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 

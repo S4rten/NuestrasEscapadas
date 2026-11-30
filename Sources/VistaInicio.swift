@@ -5,7 +5,7 @@ import SwiftUI
 // ============================================================================
 
 struct InicioView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @ObservedObject private var red = MonitorConexion.compartido
     @State private var mostrandoNueva = false
@@ -108,7 +108,7 @@ private struct FechaParaNueva: Identifiable {
 }
 
 struct ProximasView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Binding var mostrandoNueva: Bool
     @State private var nuevaConFecha: FechaParaNueva? = nil
@@ -204,7 +204,7 @@ struct ProximasView: View {
 }
 
 struct TarjetaCuentaAtras: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     let escapada: Escapada
 

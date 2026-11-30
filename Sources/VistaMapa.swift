@@ -7,7 +7,7 @@ import MapKit
 // ============================================================================
 
 struct MapaView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     @State private var camara: MapCameraPosition = .automatic

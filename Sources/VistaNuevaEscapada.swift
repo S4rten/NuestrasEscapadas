@@ -43,7 +43,7 @@ final class BuscadorDestinos: NSObject, ObservableObject, MKLocalSearchCompleter
 // ============================================================================
 
 struct NuevaEscapadaView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 

@@ -12,7 +12,7 @@ enum EmojisFecha {
 }
 
 struct FechasEspecialesView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     @State private var titulo = ""
@@ -123,7 +123,7 @@ struct FilaFechaEspecial: View {
 
 /// Aviso en Próximas de la siguiente fecha especial (si falta poco).
 struct TarjetaFechaEspecial: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     let alPlanear: (Date) -> Void
 

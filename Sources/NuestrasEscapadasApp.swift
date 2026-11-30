@@ -5,7 +5,8 @@ import FirebaseFirestore
 @main
 struct NuestrasEscapadasApp: App {
     @StateObject private var sesion = Sesion()
-    @StateObject private var almacen = Almacen()
+    // @Observable: cada pantalla se redibuja solo con lo que usa del almacén.
+    @State private var almacen: Almacen
     @StateObject private var divisas = ServicioDivisas()
     private let firebaseListo: Bool
 
@@ -23,13 +24,15 @@ struct NuestrasEscapadasApp: App {
         } else {
             firebaseListo = false
         }
+        // Se crea una sola vez, al abrir la app (como antes con @StateObject).
+        _almacen = State(initialValue: Almacen())
     }
 
     var body: some Scene {
         WindowGroup {
             RaizView(firebaseListo: firebaseListo)
                 .environmentObject(sesion)
-                .environmentObject(almacen)
+                .environment(almacen)
                 .environmentObject(divisas)
         }
     }
@@ -38,7 +41,7 @@ struct NuestrasEscapadasApp: App {
 /// Decide qué pantalla se ve: error de configuración, bienvenida o la app.
 struct RaizView: View {
     @EnvironmentObject var sesion: Sesion
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var divisas: ServicioDivisas
     let firebaseListo: Bool
 

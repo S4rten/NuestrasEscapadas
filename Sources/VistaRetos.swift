@@ -9,7 +9,7 @@ import UIKit
 // ============================================================================
 
 struct RetosSecciones: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     let escapada: Escapada
@@ -100,7 +100,7 @@ struct RetosSecciones: View {
 // ============================================================================
 
 struct FilaReto: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     let reto: Reto
@@ -208,7 +208,8 @@ struct FilaReto: View {
 
 /// Miniatura cuadrada de la foto de un reto (la descarga si hace falta).
 struct MiniaturaReto: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
+    @Environment(\.displayScale) private var escala
     let reto: Reto
     let lado: CGFloat
 
@@ -216,7 +217,9 @@ struct MiniaturaReto: View {
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color(uiColor: .tertiarySystemFill))
-            if let datos = almacen.fotosDescargadas[reto.claveFoto], let imagen = UIImage(data: datos) {
+            // Miniatura del tamaño justo, preparada una vez (no la foto entera en cada redibujado).
+            if let datos = almacen.fotosDescargadas[reto.claveFoto],
+               let imagen = CacheImagenes.miniatura(datos, clave: "reto-\(reto.claveFoto)", ladoPixeles: lado * escala) {
                 Image(uiImage: imagen)
                     .resizable()
                     .scaledToFill()
@@ -237,7 +240,7 @@ struct MiniaturaReto: View {
 // ============================================================================
 
 struct VisorFotoReto: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
@@ -280,7 +283,8 @@ struct VisorFotoReto: View {
 
     @ViewBuilder
     private func contenido(_ reto: Reto) -> some View {
-        let imagen = almacen.fotosDescargadas[reto.claveFoto].flatMap { UIImage(data: $0) }
+        // Descodificada una sola vez (no en cada redibujado).
+        let imagen = almacen.fotosDescargadas[reto.claveFoto].flatMap { CacheImagenes.completa($0, clave: "reto-\(reto.claveFoto)") }
 
         VStack(spacing: 16) {
             Group {
@@ -377,7 +381,7 @@ struct VisorFotoReto: View {
 // ============================================================================
 
 struct CamaraReto: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 

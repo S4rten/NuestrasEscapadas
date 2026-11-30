@@ -8,7 +8,7 @@ import SwiftUI
 // ============================================================================
 
 struct FormularioHoraPlan: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var horarios = ServicioHorarios.compartido
     @ObservedObject private var festivos = ServicioFestivos.compartido

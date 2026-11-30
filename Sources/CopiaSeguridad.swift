@@ -160,7 +160,7 @@ extension Almacen {
 
 /// Sección de Ajustes: crear y restaurar copias.
 struct SeccionCopiaSeguridad: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     @AppStorage("escapadas_ultima_copia") private var ultimaCopia: Double = 0

@@ -130,7 +130,7 @@ enum GastoDeReserva {
 // ============================================================================
 
 struct SeccionPrecioReserva: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @EnvironmentObject var divisas: ServicioDivisas
 
@@ -334,7 +334,7 @@ struct SeccionPrecioReserva: View {
 /// Línea de las tarjetas de Reservas: "💶 240,00 € · pagó Eric · a medias".
 /// Siempre con el precio de 1 persona ("💶 120,00 € por persona · 2 personas").
 struct FilaPrecioReserva: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     let reservaId: String
 

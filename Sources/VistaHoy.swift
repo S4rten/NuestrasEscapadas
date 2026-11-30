@@ -103,7 +103,14 @@ extension Almacen {
             !en.conFecha || calendario.isDate(en.fecha, inSameDayAs: fecha)
         }
 
-        for actividad in actividadesDe(escapada.id) where actividad.dia == dia {
+        // Los planes del viaje se buscan una sola vez, y de paso los días de cada plan de varios días.
+        let planesDelViaje = actividadesDe(escapada.id)
+        var diasPorGrupo: [String: [Int]] = [:]
+        for a in planesDelViaje where !a.grupoDias.isEmpty {
+            diasPorGrupo[a.grupoDias, default: []].append(a.dia)
+        }
+
+        for actividad in planesDelViaje where actividad.dia == dia {
             // Con la posición exacta (si se eligió en el mapa) la ruta lleva justo al sitio.
             let lugar = LugarMapa(
                 nombre: "\(actividad.nombreSitio), \(escapada.destino)",
@@ -113,7 +120,7 @@ extension Almacen {
             var subtitulo = actividad.todoElDia ? "Ocupa todo el día" : (actividad.hora == nil ? "Sin hora fija" : "Plan del día")
             // Plan de varios días: en qué días está (ej: "días 3 a 5").
             if !actividad.grupoDias.isEmpty,
-               let dias = PlanVariosDias.textoDias(PlanVariosDias.copias(de: actividad, almacen: self).map { $0.dia }) {
+               let dias = PlanVariosDias.textoDias(diasPorGrupo[actividad.grupoDias] ?? [actividad.dia]) {
                 subtitulo += " · \(dias.lowercased())"
             }
             // Ya tenéis la entrada de ese sitio (está en Reservas › Entradas).
@@ -138,7 +145,7 @@ extension Almacen {
         // Entradas y tours con día. Si ya hay un plan de ese sitio ese día, no se repite:
         // el plan lleva la marca «con entrada».
         for en in entradasDelDia where en.conFecha {
-            let yaEnElPlan = actividadesDe(escapada.id).contains { a in
+            let yaEnElPlan = planesDelViaje.contains { a in
                 a.dia == dia && Entrada.mismoSitio(a.nombreSitio, en.nombre)
             }
             if yaEnElPlan { continue }
@@ -192,7 +199,7 @@ extension Almacen {
 // ============================================================================
 
 struct SeccionAhora: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @ObservedObject private var estadosVuelos = ServicioEstadoVuelos.compartido
     let escapada: Escapada
 
@@ -256,7 +263,7 @@ struct FilaEventoCompacta: View {
 // ============================================================================
 
 struct TarjetaHoy: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @ObservedObject private var tiempo = ServicioTiempo.compartido
     @ObservedObject private var estadosVuelos = ServicioEstadoVuelos.compartido
     let escapada: Escapada
@@ -331,7 +338,7 @@ struct TarjetaHoy: View {
 // ============================================================================
 
 struct BotonesVoto: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     let coleccion: Coleccion

@@ -5,7 +5,7 @@ import SwiftUI
 // ============================================================================
 
 struct ReservasSecciones: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     let escapada: Escapada
     @Binding var hoja: HojaDetalle?
 

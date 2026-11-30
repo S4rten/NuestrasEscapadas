@@ -33,7 +33,7 @@ private enum HojaDeseo: Identifiable {
 }
 
 struct DeseosView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     @State private var textoNuevo = ""
@@ -578,7 +578,7 @@ struct DeseosView: View {
 // ============================================================================
 
 struct FormularioDeseo: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 

@@ -7,7 +7,7 @@ import SwiftUI
 // ============================================================================
 
 struct RecuerdoSecciones: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     let escapada: Escapada
 
     var body: some View {

@@ -155,7 +155,7 @@ enum MaletaSugerida {
 }
 
 struct SeccionMaletaSugerida: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @ObservedObject private var tiempo = ServicioTiempo.compartido
     let escapada: Escapada

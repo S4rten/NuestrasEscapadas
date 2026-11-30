@@ -50,7 +50,7 @@ struct ResumenHucha {
 // MARK: - Tarjeta en Próximas
 
 struct TarjetaHucha: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
 
     var body: some View {
         NavigationLink {
@@ -103,7 +103,7 @@ struct TarjetaHucha: View {
 // MARK: - Lista de huchas
 
 struct HuchasView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @State private var creando = false
 
     var body: some View {
@@ -182,7 +182,7 @@ struct HuchasView: View {
 // MARK: - Detalle de una hucha
 
 struct DetalleHuchaView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
     let huchaId: String
@@ -390,7 +390,7 @@ struct DetalleHuchaView: View {
 // MARK: - Crear o editar hucha
 
 struct FormularioHucha: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 

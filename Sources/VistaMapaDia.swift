@@ -9,7 +9,8 @@ import CoreLocation
 // se guarda en la nube para no tener que buscarla otra vez en ningún iPhone.
 // ============================================================================
 
-private struct PuntoDia: Identifiable {
+/// Un plan del día en el mapa (lo usan el mapa de Apple y el de Google, MapaGoogle.swift).
+struct PuntoDia: Identifiable {
     let id: String
     let numero: Int
     let nombre: String
@@ -18,7 +19,7 @@ private struct PuntoDia: Identifiable {
 }
 
 struct SeccionMapaDia: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     let escapada: Escapada
     let dia: Int
 
@@ -37,11 +38,28 @@ struct SeccionMapaDia: View {
         return lista
     }
 
+    private var textoPie: String {
+        var texto = "Los números siguen el orden del plan. Si un sitio sale mal, mantén pulsado el plan y cambia su ubicación (o elige «Quitar del mapa»)."
+        if almacen.claveMapas.recortado.isEmpty {
+            texto += " Para verlo con Google Maps, pon una clave en Ajustes › Mapa de Google."
+        } else if MapasGoogle.hayQueReabrir(clave: almacen.claveMapas) {
+            texto += " Has cambiado la clave de Google Maps: cierra y vuelve a abrir la app para usarla."
+        }
+        return texto
+    }
+
     var body: some View {
         let puntos = self.puntos
 
         if !puntos.isEmpty {
                 Section {
+                    if MapasGoogle.preparar(clave: almacen.claveMapas) {
+                        // Con clave de Google (Ajustes › Mapa de Google): el mapa es de Google Maps.
+                        MapaGoogleDia(puntos: puntos)
+                            .frame(height: 230)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    } else {
                     Map(initialPosition: .automatic) {
                         if puntos.count > 1 {
                             MapPolyline(coordinates: puntos.map { $0.coordenada })
@@ -64,6 +82,7 @@ struct SeccionMapaDia: View {
                     .frame(height: 230)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    }
 
                     // El recorrido entero, en orden, en Google Maps (andando).
                     if let url = LugarMapa.urlRutaGoogle(puntos.map { $0.coordenada }) {
@@ -76,7 +95,7 @@ struct SeccionMapaDia: View {
                 } header: {
                     Text("Mapa del día \(dia)")
                 } footer: {
-                    Text("Los números siguen el orden del plan. Si un sitio sale mal, mantén pulsado el plan y cambia su ubicación (o elige «Quitar del mapa»).")
+                    Text(textoPie)
                 }
         }
     }

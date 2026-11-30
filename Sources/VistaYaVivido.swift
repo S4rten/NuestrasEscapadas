@@ -30,7 +30,7 @@ private enum NotaMinima: Double, CaseIterable, Identifiable {
 }
 
 struct YaVividoView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     @State private var orden: OrdenRecuerdos = .recientes

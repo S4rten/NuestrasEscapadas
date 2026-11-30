@@ -40,7 +40,7 @@ enum PlanDesdeTexto {
 
 /// Botón "📅 Al plan" con los días del viaje.
 struct MenuAlPlan: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     let escapada: Escapada
     let texto: String
     /// Enlace aparte (el de una opción), por si el texto no lo lleva.

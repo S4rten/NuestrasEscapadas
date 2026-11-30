@@ -19,7 +19,9 @@ final class MonitorConexion: ObservableObject {
         monitor.pathUpdateHandler = { [weak self] ruta in
             let conectado = ruta.status == .satisfied
             Task { @MainActor in
-                self?.hayConexion = conectado
+                // Solo si cambia: la red avisa a menudo aunque siga igual (y cada aviso redibuja).
+                guard let self = self, self.hayConexion != conectado else { return }
+                self.hayConexion = conectado
             }
         }
         monitor.start(queue: DispatchQueue(label: "nuestrasescapadas.monitor-conexion"))
@@ -27,7 +29,7 @@ final class MonitorConexion: ObservableObject {
 }
 
 struct BannerSinConexion: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @ObservedObject private var red = MonitorConexion.compartido
 
     var body: some View {

@@ -7,7 +7,7 @@ import SwiftUI
 // ============================================================================
 
 struct OpcionesSecciones: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     let escapada: Escapada
     @Binding var hoja: HojaDetalle?
@@ -16,7 +16,6 @@ struct OpcionesSecciones: View {
     @State private var tipo: TipoOpcion = .alojamiento
     @State private var precioTexto = ""
     @State private var enlace = ""
-    @State private var editando: Opcion? = nil
     @State private var borrando: Opcion? = nil
 
     private func numero(_ texto: String) -> Double {
@@ -33,10 +32,8 @@ struct OpcionesSecciones: View {
                 }
             }
 
+            // «Editar» abre la ventana con `hoja = .opcion(…)` (va en la lista entera, VistaDetalle).
             TextField("Nombre (ej: Hotel Roma Centro)", text: $titulo)
-                .sheet(item: $editando) { o in
-                    FormularioOpcion(opcion: o)
-                }
 
             TextField("Precio total en € (opcional)", text: $precioTexto)
                 .keyboardType(.decimalPad)
@@ -197,7 +194,7 @@ struct OpcionesSecciones: View {
                 }
             }
             Button {
-                editando = o
+                hoja = .opcion(o)
             } label: {
                 Label("Editar", systemImage: "pencil")
             }
@@ -320,7 +317,7 @@ struct OpcionesSecciones: View {
 // ============================================================================
 
 struct FormularioOpcion: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @Environment(\.dismiss) private var dismiss
 
     let opcion: Opcion

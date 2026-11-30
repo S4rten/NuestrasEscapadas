@@ -5,7 +5,7 @@ import SwiftUI
 // ============================================================================
 
 struct GastosSecciones: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     let escapada: Escapada
@@ -186,7 +186,7 @@ struct GastosSecciones: View {
 // ============================================================================
 
 struct FormularioGasto: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @EnvironmentObject var divisas: ServicioDivisas
     @Environment(\.dismiss) private var dismiss

@@ -3,7 +3,7 @@ import SwiftUI
 /// Primera pantalla: cada persona escribe su nombre y crea o se une al espacio compartido.
 struct BienvenidaView: View {
     @EnvironmentObject var sesion: Sesion
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
 
     enum Modo: String, CaseIterable, Identifiable {
         case crear = "Crear espacio nuevo"

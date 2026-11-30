@@ -6,7 +6,7 @@ import SwiftUI
 // ============================================================================
 
 struct PlanSecciones: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     // Para que la línea del tiempo se refresque al llegar el estado del vuelo de hoy.
     @ObservedObject private var estadosVuelos = ServicioEstadoVuelos.compartido
     let escapada: Escapada
@@ -20,8 +20,7 @@ struct PlanSecciones: View {
     @State private var hora = Date().conHora(11)
     @State private var soloPendientes = false
     @State private var ambiente = ""
-    @State private var editandoHora: Actividad? = nil     // plan al que se le pone o cambia la hora
-    @State private var ubicacionTexto = ""                 // ubicación exacta del plan nuevo (opcional)
+    @State private var ubicacionTexto = ""               // ubicación exacta del plan nuevo (opcional)
     @State private var ubicacionElegida: LugarElegido? = nil
     @State private var variosDias = false                  // el plan nuevo va en varios días (como «todo el día»)
     @State private var diasElegidos: Set<Int> = []
@@ -62,10 +61,8 @@ struct PlanSecciones: View {
                     if Task.isCancelled { return }
                     await UbicadorPlanes.situar(almacen: almacen, escapada: escapada, dia: diaActivo)
                 }
-                // Poner o cambiar la hora de un plan (va aquí porque esta fila siempre está visible).
-                .sheet(item: $editandoHora) { a in
-                    FormularioHoraPlan(actividad: a, escapada: escapada)
-                }
+                // «Poner hora» / «Cambiar hora, día o ubicación» se abre con `hoja = .horaPlan(…)`:
+                // la ventana va en la lista entera (VistaDetalle), así se abre aunque esta fila no se vea.
 
             // Ubicación exacta: se escribe y la app propone sitios del mapa cerca del destino.
             CampoUbicacionPlan(texto: $ubicacionTexto, elegida: $ubicacionElegida, escapada: escapada) { lugar in
@@ -191,7 +188,9 @@ struct PlanSecciones: View {
     // MARK: Fila de la línea del tiempo
 
     private func fila(_ evento: EventoLinea) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        // El plan de esta fila (si lo es), buscado una sola vez.
+        let plan = actividad(evento)
+        return HStack(alignment: .top, spacing: 12) {
             VStack(spacing: 4) {
                 Text(evento.todoElDia ? "Todo\nel día" : (evento.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—"))
                     .font(.caption2.bold().monospacedDigit())
@@ -205,7 +204,7 @@ struct PlanSecciones: View {
             // Tocar la hora de un plan abre el selector de hora.
             .contentShape(Rectangle())
             .onTapGesture {
-                if let a = actividad(evento) { editandoHora = a }
+                if let a = plan { hoja = .horaPlan(a) }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -214,7 +213,7 @@ struct PlanSecciones: View {
                         .font(.subheadline.weight(.medium))
                         .strikethrough(evento.completada)
                         .foregroundStyle(evento.completada ? Color.secondary : Color.primary)
-                    if let a = actividad(evento), !Ambiente.emoji(Ambiente.de(a)).isEmpty {
+                    if let a = plan, !Ambiente.emoji(Ambiente.de(a)).isEmpty {
                         Text(Ambiente.emoji(Ambiente.de(a)))
                             .font(.caption2)
                             .opacity(a.ambiente.isEmpty ? 0.5 : 1)   // más claro si es adivinado
@@ -226,16 +225,16 @@ struct PlanSecciones: View {
                         .foregroundStyle(.secondary)
                 }
                 // Dirección del sitio elegido en el mapa.
-                if let a = actividad(evento), !a.direccion.isEmpty {
+                if let a = plan, !a.direccion.isEmpty {
                     Text("📍 \(a.direccion)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
                 // Plan sin hora (por ejemplo, venido de las ideas): ponérsela cuando ya se sepa.
-                if let a = actividad(evento), a.hora == nil, !a.todoElDia {
+                if let a = plan, a.hora == nil, !a.todoElDia {
                     Button {
-                        editandoHora = a
+                        hoja = .horaPlan(a)
                     } label: {
                         Label("Poner hora", systemImage: "clock.badge.plus")
                             .font(.caption2.bold())
@@ -244,7 +243,7 @@ struct PlanSecciones: View {
                     .controlSize(.mini)
                 }
                 // Horario de apertura de ese día (OpenStreetMap), si el plan está en el mapa.
-                if let a = actividad(evento), a.latitud != nil {
+                if let a = plan, a.latitud != nil {
                     FilaHorarioPlan(actividad: a, fecha: escapada.fechaParaDia(diaActivo), pais: escapada.paisCodigo.uppercased())
                 }
                 if evento.enlace != nil || evento.ruta != nil {
@@ -276,17 +275,17 @@ struct PlanSecciones: View {
             }
         }
         .listRowBackground(evento.todoElDia ? Color.accentColor.opacity(0.12) : nil)
-        .task(id: actividad(evento).map { ServicioHorarios.clave(de: $0) } ?? evento.id) {
+        .task(id: plan.map { ServicioHorarios.clave(de: $0) } ?? evento.id) {
             // Pide el horario de apertura cuando el plan ya está situado en el mapa.
-            if let a = actividad(evento), a.latitud != nil {
+            if let a = plan, a.latitud != nil {
                 ServicioHorarios.compartido.pedir(a)
             }
         }
         .contextMenu {
             if let actividadId = evento.actividadId {
-                if let a = actividad(evento) {
+                if let a = plan {
                     Button {
-                        editandoHora = a
+                        hoja = .horaPlan(a)
                     } label: {
                         Label(a.hora == nil && !a.todoElDia ? "Poner hora…" : "Cambiar hora, día o ubicación…", systemImage: "clock")
                     }
@@ -305,7 +304,7 @@ struct PlanSecciones: View {
                 } label: {
                     Label("Volver a buscar en el mapa", systemImage: "mappin.and.ellipse")
                 }
-                if let a = actividad(evento) {
+                if let a = plan {
                     let actual = Ambiente.de(a)
                     Menu {
                         Button {
@@ -341,7 +340,7 @@ struct PlanSecciones: View {
         }
         .swipeActions(edge: .trailing) {
             if let actividadId = evento.actividadId {
-                if let a = actividad(evento), PlanVariosDias.copias(de: a, almacen: almacen).count > 1 {
+                if let a = plan, PlanVariosDias.copias(de: a, almacen: almacen).count > 1 {
                     // Plan de varios días: se pregunta si solo de este día o de todos.
                     Button {
                         borrandoGrupo = a

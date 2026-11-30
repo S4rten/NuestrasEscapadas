@@ -208,7 +208,7 @@ enum GeneradorRetos {
 // ============================================================================
 
 struct SugerenciasRetosView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 

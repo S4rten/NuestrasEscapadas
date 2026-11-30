@@ -141,8 +141,11 @@ enum HorarioOSM {
         "acuario", "jardin", "monasterio", "templo", "mezquita", "sinagoga", "museum", "castle", "palace"
     ]
 
+    /// Se crea una vez (normalizar se usa mucho al comparar nombres de planes y entradas).
+    private static let idioma = Locale(identifier: "es_ES")
+
     static func normalizar(_ t: String) -> String {
-        let sinTildes = t.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES"))
+        let sinTildes = t.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: idioma)
         let soloLetras = sinTildes.map { $0.isLetter || $0.isNumber ? $0 : " " }
         return String(soloLetras).split(separator: " ").joined(separator: " ")
     }

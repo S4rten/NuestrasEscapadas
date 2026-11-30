@@ -57,7 +57,7 @@ func textoRepartoCorto(_ porcentajePagador: Double) -> String? {
 }
 
 struct FilaSaldarCuentas: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
 
     let escapada: Escapada
@@ -107,7 +107,7 @@ struct FilaSaldarCuentas: View {
 }
 
 struct SeccionPagosPareja: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     let escapada: Escapada
 

@@ -145,7 +145,7 @@ final class ServicioEstadoVuelos: ObservableObject {
 
 /// Recuadro con el estado del vuelo, dentro de la tarjeta del vuelo (solo el día del vuelo).
 struct FilaEstadoVuelo: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
     @ObservedObject private var servicio = ServicioEstadoVuelos.compartido
     let vuelo: Vuelo
 

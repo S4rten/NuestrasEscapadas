@@ -214,7 +214,7 @@ enum LectorReserva {
 // ============================================================================
 
 struct ClaveVuelosView: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
 
     @State private var clave = ""
     @State private var probando = false
@@ -305,7 +305,7 @@ struct ClaveVuelosView: View {
 
 /// Sección de Ajustes para activar los horarios automáticos.
 struct SeccionClaveVuelos: View {
-    @EnvironmentObject var almacen: Almacen
+    @Environment(Almacen.self) var almacen
 
     var body: some View {
         Section {
