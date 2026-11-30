@@ -19,6 +19,11 @@ struct FormularioHoraPlan: View {
     @State private var dia: Int
     @State private var hora: Date
     @State private var todoElDia: Bool
+    @State private var conHora = true                   // apagado: se guarda sin hora fija
+    // Ubicación exacta (se puede elegir o cambiar aquí también).
+    private let ubicacionOriginal: LugarElegido?
+    @State private var ubicacionTexto: String
+    @State private var ubicacionElegida: LugarElegido?
 
     init(actividad: Actividad, escapada: Escapada) {
         self.actividad = actividad
@@ -26,6 +31,10 @@ struct FormularioHoraPlan: View {
         _dia = State(initialValue: min(max(actividad.dia, 1), escapada.totalDias))
         _hora = State(initialValue: actividad.hora ?? Date().conHora(10))
         _todoElDia = State(initialValue: actividad.todoElDia)
+        let original = LugarElegido(actividad: actividad)
+        self.ubicacionOriginal = original
+        _ubicacionElegida = State(initialValue: original)
+        _ubicacionTexto = State(initialValue: original?.nombre ?? "")
     }
 
     var body: some View {
@@ -58,10 +67,13 @@ struct FormularioHoraPlan: View {
                     Toggle("Ocupa todo el día", isOn: $todoElDia)
 
                     if !todoElDia {
-                        DatePicker("Hora", selection: $hora, displayedComponents: .hourAndMinute)
-                            .datePickerStyle(.wheel)
-                            .labelsHidden()
-                            .frame(maxWidth: .infinity)
+                        Toggle("Hora fija", isOn: $conHora)
+                        if conHora {
+                            DatePicker("Hora", selection: $hora, displayedComponents: .hourAndMinute)
+                                .datePickerStyle(.wheel)
+                                .labelsHidden()
+                                .frame(maxWidth: .infinity)
+                        }
                     }
 
                     if let aviso = avisoApertura {
@@ -71,6 +83,14 @@ struct FormularioHoraPlan: View {
                     }
                 } header: {
                     Text("¿Cuándo?")
+                }
+
+                Section {
+                    CampoUbicacionPlan(texto: $ubicacionTexto, elegida: $ubicacionElegida, escapada: escapada)
+                } header: {
+                    Text("Ubicación exacta")
+                } footer: {
+                    Text("Escribe el sitio y elige una de las sugerencias del mapa. Tocando el mapa afinas el punto exacto.")
                 }
 
                 let otros = otrosPlanes
@@ -100,7 +120,7 @@ struct FormularioHoraPlan: View {
                     }
                 }
             }
-            .navigationTitle(actividad.hora == nil && !actividad.todoElDia ? "Poner hora" : "Cambiar hora")
+            .navigationTitle(actividad.hora == nil && !actividad.todoElDia ? "Poner hora" : "Editar plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -130,7 +150,7 @@ struct FormularioHoraPlan: View {
             return "⚠️ Ese día está cerrado\(esFestivo ? " (es festivo)" : "") según OpenStreetMap."
         case .abierto(let tramos):
             let texto = HorarioOSM.textoAbierto(tramos)
-            guard !todoElDia else { return "🕐 \(texto)" }
+            guard !todoElDia, conHora else { return "🕐 \(texto)" }
             let c = Calendar.current.dateComponents([.hour, .minute], from: hora)
             let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
             let abierto = tramos.contains { $0.contains(m) || $0.contains(m + 1440) }
@@ -140,22 +160,37 @@ struct FormularioHoraPlan: View {
         }
     }
 
+    /// Cambios de ubicación (solo si se ha tocado).
+    private func camposUbicacion() -> [String: Any] {
+        guard ubicacionElegida != ubicacionOriginal else { return [:] }
+        if let l = ubicacionElegida {
+            return ["latitud": l.latitud, "longitud": l.longitud, "direccion": l.direccion, "ubicacionBuscada": true]
+        }
+        // Se quitó: fuera del mapa (y sin volver a buscarlo solo).
+        return ["latitud": NSNull(), "longitud": NSNull(), "direccion": "", "ubicacionBuscada": true]
+    }
+
     private func guardar() {
-        var campos: [String: Any] = [:]
+        var campos: [String: Any] = camposUbicacion()
         if dia != actividad.dia { campos["dia"] = dia }
         if todoElDia {
             campos["todoElDia"] = true
             campos["hora"] = NSNull()
-        } else {
+        } else if conHora {
             campos["todoElDia"] = false
             campos["hora"] = escapada.fechaParaDia(dia).combinando(horaDe: hora)
+        } else {
+            campos["todoElDia"] = false
+            campos["hora"] = NSNull()
         }
         almacen.actualizar(actividad.id, en: .actividades, campos: campos)
         dismiss()
     }
 
     private func quitarHora() {
-        var campos: [String: Any] = ["hora": NSNull(), "todoElDia": false]
+        var campos: [String: Any] = camposUbicacion()
+        campos["hora"] = NSNull()
+        campos["todoElDia"] = false
         if dia != actividad.dia { campos["dia"] = dia }
         almacen.actualizar(actividad.id, en: .actividades, campos: campos)
         dismiss()

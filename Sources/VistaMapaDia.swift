@@ -64,10 +64,19 @@ struct SeccionMapaDia: View {
                     .frame(height: 230)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+
+                    // El recorrido entero, en orden, en Google Maps (andando).
+                    if let url = LugarMapa.urlRutaGoogle(puntos.map { $0.coordenada }) {
+                        BotonEnlace(
+                            titulo: puntos.count > 1 ? "Ver la ruta del día en Google Maps" : "Ver en Google Maps",
+                            url: url,
+                            icono: "map"
+                        )
+                    }
                 } header: {
                     Text("Mapa del día \(dia)")
                 } footer: {
-                    Text("Los números siguen el orden del plan. Si un sitio sale mal, mantén pulsado el plan y elige «Quitar del mapa».")
+                    Text("Los números siguen el orden del plan. Si un sitio sale mal, mantén pulsado el plan y cambia su ubicación (o elige «Quitar del mapa»).")
                 }
         }
     }

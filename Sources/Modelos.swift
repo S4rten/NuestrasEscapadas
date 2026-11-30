@@ -365,12 +365,17 @@ struct Gasto: Identifiable, Codable {
     var categoria: String = "Comida"
     var fecha: Date = Date()
     var porcentajePagador: Double = 50      // parte del gasto que corresponde a quien pagó (0–100)
+    var reservaId: String = ""              // vuelo, tren o alojamiento del que es el precio ("" = gasto normal)
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, concepto, importe, importeOriginal, codigoDivisa, tasaAEuros
         case pagadoPorId, categoria, fecha
         case porcentajePagador
+        case reservaId
     }
+
+    /// Es el precio de una reserva (se edita también desde Reservas).
+    var esDeReserva: Bool { !reservaId.isEmpty }
 
     /// Parte del gasto (en euros) que le corresponde a una persona.
     func parte(de miembroId: String) -> Double {
@@ -393,6 +398,7 @@ extension Gasto {
         categoria = c.valor(.categoria, "Otros")
         fecha = c.valor(.fecha, Date())
         porcentajePagador = c.valor(.porcentajePagador, 50.0)
+        reservaId = c.valor(.reservaId, "")
     }
 }
 
@@ -459,12 +465,14 @@ struct Actividad: Identifiable, Codable {
     var ambiente: String = ""               // "interior", "exterior" o "" (se adivina por el nombre)
     var estrellas: Int = 0                  // valoración al volver (0 = sin valorar)
     var repetiriamos: Bool = false
+    var direccion: String = ""              // dirección del sitio elegido en el mapa ("" = sin elegir)
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, dia, nombreSitio, urlSitio, hora, completada, creadaEn
         case todoElDia
         case latitud, longitud, ubicacionBuscada
         case ambiente, estrellas, repetiriamos
+        case direccion
     }
 }
 
@@ -486,6 +494,7 @@ extension Actividad {
         ambiente = c.valor(.ambiente, "")
         estrellas = c.valor(.estrellas, 0)
         repetiriamos = c.valor(.repetiriamos, false)
+        direccion = c.valor(.direccion, "")
     }
 }
 
@@ -968,6 +977,7 @@ struct EventoLinea: Identifiable {
     let enlace: URL?
     var ruta: URL? = nil         // "Cómo llegar" en Apple Maps
     var todoElDia: Bool = false  // plan que ocupa el día entero
+    var lugar: LugarMapa? = nil  // para elegir Apple Maps o Google Maps
 }
 
 struct ResumenGastos {

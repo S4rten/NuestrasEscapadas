@@ -180,6 +180,9 @@ struct TarjetaVuelo: View {
                 }
             }
 
+            // Lo que costó y quién lo pagó (si se puso el precio).
+            FilaPrecioReserva(reservaId: vuelo.id)
+
             // El mismo día del vuelo: retrasos, puerta y cinta (con la clave de horarios).
             FilaEstadoVuelo(vuelo: vuelo)
 
@@ -233,6 +236,8 @@ struct TarjetaTren: View {
                 }
             }
 
+            FilaPrecioReserva(reservaId: tren.id)
+
             HStack(spacing: 8) {
                 if !tren.localizador.isEmpty {
                     BotonCopiar(etiqueta: "Loc", valor: tren.localizador)
@@ -273,6 +278,8 @@ struct TarjetaAlojamiento: View {
                 Label("Salida: \(alojamiento.salida.formatted(date: .abbreviated, time: .shortened))", systemImage: "arrow.up.right.circle")
                     .font(.caption.weight(.semibold))
             }
+
+            FilaPrecioReserva(reservaId: alojamiento.id)
 
             HStack(spacing: 8) {
                 if !alojamiento.codigoReserva.isEmpty {

@@ -8,12 +8,14 @@ import SwiftUI
 
 struct FormularioVuelo: View {
     @EnvironmentObject var almacen: Almacen
+    @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
     let escapada: Escapada
     private let esNuevo: Bool
 
     @State private var vuelo: Vuelo
+    @State private var precio = DatosPrecio()                     // lo que costó (va a Gastos)
     @State private var buscando = false
     @State private var mensaje = ""
     @State private var mensajeEsError = false
@@ -38,7 +40,7 @@ struct FormularioVuelo: View {
     }
 
     private var puedeGuardar: Bool {
-        !vuelo.origen.recortado.isEmpty && !vuelo.destino.recortado.isEmpty
+        !vuelo.origen.recortado.isEmpty && !vuelo.destino.recortado.isEmpty && precio.valido
     }
 
     private var textoPieBusqueda: String {
@@ -178,6 +180,8 @@ struct FormularioVuelo: View {
                     TextField("Terminal / puerta", text: $vuelo.terminalPuerta)
                 }
 
+                SeccionPrecioReserva(datos: $precio, escapada: escapada)
+
                 Section("Enlace") {
                     TextField("URL de check-in o de la reserva", text: $vuelo.urlReserva)
                         .keyboardType(.URL)
@@ -187,6 +191,12 @@ struct FormularioVuelo: View {
             }
             .navigationTitle(esNuevo ? "Añadir vuelo" : "Editar vuelo")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                // Si ya tenía precio, se carga del gasto enlazado.
+                if !precio.cargado {
+                    precio = GastoDeReserva.datos(de: vuelo.id, almacen: almacen, miId: sesion.miId)
+                }
+            }
             .onChange(of: vuelo.trayecto) { _, nuevo in
                 guard esNuevo else { return }
                 let base = (nuevo == "Vuelta") ? escapada.fechaFin : escapada.fechaInicio
@@ -379,6 +389,13 @@ struct FormularioVuelo: View {
         v.ciudadDestino = v.ciudadDestino.recortado
         v.asiento = v.asiento.recortado
         almacen.guardar(v, en: .vuelos)
+        // El precio va a Gastos como un gasto enlazado al vuelo.
+        GastoDeReserva.guardar(
+            precio, reservaId: v.id, escapadaId: escapada.id,
+            concepto: "Vuelo \(v.origen) → \(v.destino)",
+            categoria: .transporte, fecha: v.fechaHoraSalida,
+            almacen: almacen, miId: sesion.miId
+        )
         dismiss()
     }
 }
@@ -396,12 +413,14 @@ private func urlOperadoraTren(_ operadora: String) -> String {
 
 struct FormularioTren: View {
     @EnvironmentObject var almacen: Almacen
+    @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
     let escapada: Escapada
     private let esNuevo: Bool
 
     @State private var tren: TrenViaje
+    @State private var precio = DatosPrecio()               // lo que costó (va a Gastos)
 
     private let operadoras = ["Renfe", "Iryo", "Ouigo", "Otra"]
 
@@ -421,7 +440,7 @@ struct FormularioTren: View {
     }
 
     private var puedeGuardar: Bool {
-        !tren.estacionOrigen.recortado.isEmpty && !tren.estacionDestino.recortado.isEmpty
+        !tren.estacionOrigen.recortado.isEmpty && !tren.estacionDestino.recortado.isEmpty && precio.valido
     }
 
     var body: some View {
@@ -449,6 +468,8 @@ struct FormularioTren: View {
                     DatePicker("Llegada", selection: $tren.fechaHoraLlegada)
                 }
 
+                SeccionPrecioReserva(datos: $precio, escapada: escapada)
+
                 Section {
                     TextField("URL del billete o de la web de la operadora", text: $tren.urlReserva)
                         .keyboardType(.URL)
@@ -462,6 +483,11 @@ struct FormularioTren: View {
             }
             .navigationTitle(esNuevo ? "Añadir tren" : "Editar tren")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if !precio.cargado {
+                    precio = GastoDeReserva.datos(de: tren.id, almacen: almacen, miId: sesion.miId)
+                }
+            }
             .onChange(of: tren.trayecto) { _, nuevo in
                 guard esNuevo else { return }
                 let base = (nuevo == "Vuelta") ? escapada.fechaFin : escapada.fechaInicio
@@ -497,6 +523,12 @@ struct FormularioTren: View {
         t.localizador = t.localizador.recortado.uppercased()
         t.urlReserva = t.urlReserva.recortado
         almacen.guardar(t, en: .trenes)
+        GastoDeReserva.guardar(
+            precio, reservaId: t.id, escapadaId: escapada.id,
+            concepto: "Tren \(t.estacionOrigen) → \(t.estacionDestino)",
+            categoria: .transporte, fecha: t.fechaHoraSalida,
+            almacen: almacen, miId: sesion.miId
+        )
         dismiss()
     }
 }
@@ -505,12 +537,14 @@ struct FormularioTren: View {
 
 struct FormularioAlojamiento: View {
     @EnvironmentObject var almacen: Almacen
+    @EnvironmentObject var sesion: Sesion
     @Environment(\.dismiss) private var dismiss
 
     let escapada: Escapada
     private let esNuevo: Bool
 
     @State private var alojamiento: Alojamiento
+    @State private var precio = DatosPrecio()               // lo que costó (va a Gastos)
 
     init(escapada: Escapada, existente: Alojamiento?, esBorrador: Bool = false) {
         self.escapada = escapada
@@ -527,7 +561,7 @@ struct FormularioAlojamiento: View {
     }
 
     private var puedeGuardar: Bool {
-        !alojamiento.nombre.recortado.isEmpty || !alojamiento.direccion.recortado.isEmpty
+        (!alojamiento.nombre.recortado.isEmpty || !alojamiento.direccion.recortado.isEmpty) && precio.valido
     }
 
     var body: some View {
@@ -552,9 +586,16 @@ struct FormularioAlojamiento: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+
+                SeccionPrecioReserva(datos: $precio, escapada: escapada)
             }
             .navigationTitle(esNuevo ? "Nuevo alojamiento" : "Editar alojamiento")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if !precio.cargado {
+                    precio = GastoDeReserva.datos(de: alojamiento.id, almacen: almacen, miId: sesion.miId)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancelar") { dismiss() }
@@ -575,6 +616,12 @@ struct FormularioAlojamiento: View {
         a.codigoReserva = a.codigoReserva.recortado.uppercased()
         a.urlReserva = a.urlReserva.recortado
         almacen.guardar(a, en: .alojamientos)
+        GastoDeReserva.guardar(
+            precio, reservaId: a.id, escapadaId: escapada.id,
+            concepto: a.nombre.isEmpty ? "Alojamiento" : a.nombre,
+            categoria: .alojamiento, fecha: a.entrada,
+            almacen: almacen, miId: sesion.miId
+        )
         dismiss()
     }
 }

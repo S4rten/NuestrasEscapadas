@@ -21,6 +21,8 @@ struct PlanSecciones: View {
     @State private var soloPendientes = false
     @State private var ambiente = ""
     @State private var editandoHora: Actividad? = nil     // plan al que se le pone o cambia la hora
+    @State private var ubicacionTexto = ""                 // ubicación exacta del plan nuevo (opcional)
+    @State private var ubicacionElegida: LugarElegido? = nil
 
     /// Modo "Hoy": si estáis de viaje, el Plan se abre directamente en el día de hoy.
     init(escapada: Escapada, hoja: Binding<HojaDetalle?>) {
@@ -62,6 +64,11 @@ struct PlanSecciones: View {
                     FormularioHoraPlan(actividad: a, escapada: escapada)
                 }
 
+            // Ubicación exacta: se escribe y la app propone sitios del mapa cerca del destino.
+            CampoUbicacionPlan(texto: $ubicacionTexto, elegida: $ubicacionElegida, escapada: escapada) { lugar in
+                if nombre.recortado.isEmpty { nombre = lugar.nombre }
+            }
+
             Toggle("Ocupa todo el día", isOn: $todoElDia)
             if !todoElDia {
                 Toggle("Hora fija", isOn: $conHora)
@@ -90,7 +97,7 @@ struct PlanSecciones: View {
         } header: {
             Text(escapada.totalDias > 1 ? "Añadir al día \(diaActivo)" : "Añadir un plan")
         } footer: {
-            Text("«Ocupa todo el día» es para planes como un parque de atracciones o una excursión: se queda fijo arriba del día. «Si llueve» sirve para proponeros un plan B cuando el día venga con lluvia.")
+            Text("En «Ubicación exacta» escribe el sitio y elige una de las sugerencias del mapa: así sale justo en el mapa del día y «Cómo llegar» te lleva a la puerta. Si no la pones, la app lo busca sola por el nombre. «Ocupa todo el día» es para planes como un parque de atracciones o una excursión: se queda fijo arriba del día. «Si llueve» sirve para proponeros un plan B cuando el día venga con lluvia.")
         }
 
         Section {
@@ -201,6 +208,13 @@ struct PlanSecciones: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+                // Dirección del sitio elegido en el mapa.
+                if let a = actividad(evento), !a.direccion.isEmpty {
+                    Text("📍 \(a.direccion)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 // Plan sin hora (por ejemplo, venido de las ideas): ponérsela cuando ya se sepa.
                 if let a = actividad(evento), a.hora == nil, !a.todoElDia {
                     Button {
@@ -221,7 +235,10 @@ struct PlanSecciones: View {
                         if let enlace = evento.enlace {
                             BotonEnlace(titulo: "Abrir enlace", url: enlace)
                         }
-                        if let ruta = evento.ruta {
+                        // "Cómo llegar": elegir Apple Maps o Google Maps.
+                        if let lugar = evento.lugar {
+                            BotonComoLlegar(lugar: lugar)
+                        } else if let ruta = evento.ruta {
                             BotonEnlace(titulo: "Cómo llegar", url: ruta, icono: "map.fill")
                         }
                     }
@@ -254,7 +271,7 @@ struct PlanSecciones: View {
                     Button {
                         editandoHora = a
                     } label: {
-                        Label(a.hora == nil && !a.todoElDia ? "Poner hora…" : "Cambiar hora o día…", systemImage: "clock")
+                        Label(a.hora == nil && !a.todoElDia ? "Poner hora…" : "Cambiar hora, día o ubicación…", systemImage: "clock")
                     }
                 }
                 Button {
@@ -329,12 +346,21 @@ struct PlanSecciones: View {
         actividad.todoElDia = todoElDia
         actividad.hora = (conHora && !todoElDia) ? escapada.fechaParaDia(diaActivo).combinando(horaDe: hora) : nil
         actividad.ambiente = ambiente
+        if let lugar = ubicacionElegida {
+            // Sitio exacto elegido en el mapa: ya no hace falta buscarlo por el nombre.
+            actividad.latitud = lugar.latitud
+            actividad.longitud = lugar.longitud
+            actividad.ubicacionBuscada = true
+            actividad.direccion = lugar.direccion
+        }
         almacen.guardar(actividad, en: .actividades)
         nombre = ""
         url = ""
         conHora = false
         todoElDia = false
         ambiente = ""
+        ubicacionTexto = ""
+        ubicacionElegida = nil
     }
 
     /// El plan (actividad) de una fila de la línea del tiempo, si lo es.

@@ -12,6 +12,8 @@ struct SeccionPresupuesto: View {
     let escapada: Escapada
     let gastado: Double
     @Binding var hoja: HojaDetalle?
+    /// Parte de lo gastado que son precios de reservas (vuelos, trenes, alojamiento).
+    var deReservas: Double = 0
 
     var body: some View {
         if escapada.tienePresupuesto {
@@ -47,6 +49,12 @@ struct SeccionPresupuesto: View {
                     }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+
+                    if deReservas > 0 {
+                        Text("🎫 De lo gastado, \(deReservas.formatoDivisa()) son reservas (vuelos, trenes y alojamiento).")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.vertical, 4)
             } footer: {
@@ -77,13 +85,35 @@ struct SeccionGastosPorDia: View {
     let gastos: [Gasto]
 
     var body: some View {
-        let fuera = gastos.filter { escapada.diaDelViaje(para: $0.fecha) == nil }
+        // Los precios de las reservas van en su propia fila: así un hotel o un vuelo
+        // no hace que un solo día parezca carísimo.
+        let deReservas = gastos.filter { $0.esDeReserva }
+        let totalReservas = deReservas.reduce(0) { $0 + $1.importe }
+        let normales = gastos.filter { !$0.esDeReserva }
+        let fuera = normales.filter { escapada.diaDelViaje(para: $0.fecha) == nil }
         let totalFuera = fuera.reduce(0) { $0 + $1.importe }
-        let mediaDiaria = escapada.tienePresupuesto ? escapada.presupuesto / Double(escapada.totalDias) : 0
+        // Lo que queda para el día a día una vez pagadas las reservas, repartido entre los días.
+        let paraLosDias = max(0, escapada.presupuesto - totalReservas)
+        let mediaDiaria = escapada.tienePresupuesto ? paraLosDias / Double(escapada.totalDias) : 0
 
         Section {
+            if !deReservas.isEmpty {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("🎫 Reservas")
+                            .font(.subheadline.weight(.medium))
+                        Text("Vuelos, trenes y alojamiento · \(deReservas.count) \(deReservas.count == 1 ? "gasto" : "gastos")")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(totalReservas.formatoDivisa())
+                        .font(.subheadline.bold().monospacedDigit())
+                }
+            }
+
             ForEach(1...escapada.totalDias, id: \.self) { dia in
-                let delDia = gastos.filter { escapada.diaDelViaje(para: $0.fecha) == dia }
+                let delDia = normales.filter { escapada.diaDelViaje(para: $0.fecha) == dia }
                 let total = delDia.reduce(0) { $0 + $1.importe }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -105,7 +135,7 @@ struct SeccionGastosPorDia: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Antes o fuera del viaje")
                             .font(.subheadline.weight(.medium))
-                        Text("Reservas, billetes… · \(fuera.count) \(fuera.count == 1 ? "gasto" : "gastos")")
+                        Text("Compras con fecha antes o después del viaje · \(fuera.count) \(fuera.count == 1 ? "gasto" : "gastos")")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -118,7 +148,9 @@ struct SeccionGastosPorDia: View {
             Text("Gastado por días")
         } footer: {
             if mediaDiaria > 0 {
-                Text("En naranja, los días que superan el presupuesto medio por día (\(mediaDiaria.formatoDivisa())).")
+                Text(totalReservas > 0
+                     ? "En naranja, los días que superan el presupuesto medio por día (\(mediaDiaria.formatoDivisa()), descontadas las reservas)."
+                     : "En naranja, los días que superan el presupuesto medio por día (\(mediaDiaria.formatoDivisa())).")
             }
         }
     }
@@ -134,7 +166,8 @@ struct SeccionGastosDelDia: View {
 
     var body: some View {
         let todos = almacen.gastosDe(escapada.id)
-        let delDia = todos.filter { escapada.diaDelViaje(para: $0.fecha) == dia }
+        // Los precios de las reservas no se cuentan en un día concreto (sí en el total del viaje).
+        let delDia = todos.filter { !$0.esDeReserva && escapada.diaDelViaje(para: $0.fecha) == dia }
         let totalDia = delDia.reduce(0) { $0 + $1.importe }
         let totalViaje = todos.reduce(0) { $0 + $1.importe }
 

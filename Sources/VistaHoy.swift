@@ -60,7 +60,8 @@ extension Almacen {
                 actividadId: nil,
                 completada: false,
                 enlace: urlDesdeTexto(t.urlReserva),
-                ruta: urlRuta(destino: "Estación \(t.estacionOrigen)")
+                ruta: urlRuta(destino: "Estación \(t.estacionOrigen)"),
+                lugar: LugarMapa(nombre: "Estación \(t.estacionOrigen)")
             ))
         }
 
@@ -79,7 +80,8 @@ extension Almacen {
                     actividadId: nil,
                     completada: false,
                     enlace: urlDesdeTexto(a.urlReserva),
-                    ruta: urlRuta(destino: destinoRuta)
+                    ruta: urlRuta(destino: destinoRuta),
+                    lugar: destinoRuta.isEmpty ? nil : LugarMapa(nombre: destinoRuta)
                 ))
             }
             if calendario.isDate(a.salida, inSameDayAs: fecha) {
@@ -97,6 +99,12 @@ extension Almacen {
         }
 
         for actividad in actividadesDe(escapada.id) where actividad.dia == dia {
+            // Con la posición exacta (si se eligió en el mapa) la ruta lleva justo al sitio.
+            let lugar = LugarMapa(
+                nombre: "\(actividad.nombreSitio), \(escapada.destino)",
+                latitud: actividad.latitud,
+                longitud: actividad.longitud
+            )
             lista.append(EventoLinea(
                 id: "actividad-\(actividad.id)",
                 hora: actividad.todoElDia ? nil : actividad.hora,
@@ -106,8 +114,9 @@ extension Almacen {
                 actividadId: actividad.id,
                 completada: actividad.completada,
                 enlace: urlDesdeTexto(actividad.urlSitio),
-                ruta: urlRuta(destino: "\(actividad.nombreSitio), \(escapada.destino)"),
-                todoElDia: actividad.todoElDia
+                ruta: lugar.urlAppleMaps,
+                todoElDia: actividad.todoElDia,
+                lugar: lugar
             ))
         }
 
@@ -194,7 +203,9 @@ struct FilaEventoCompacta: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if let ruta = evento.ruta {
+            if let lugar = evento.lugar {
+                BotonComoLlegar(lugar: lugar, titulo: "Ir")
+            } else if let ruta = evento.ruta {
                 BotonEnlace(titulo: "Ir", url: ruta, icono: "map.fill")
             }
         }

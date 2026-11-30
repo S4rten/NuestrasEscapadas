@@ -1,0 +1,305 @@
+import SwiftUI
+import MapKit
+import CoreLocation
+
+// ============================================================================
+// UBICACIÓN DE LOS PLANES Y MAPAS
+//  · LugarMapa: "Cómo llegar" en Apple Maps o en Google Maps (con la posición
+//    exacta si se conoce; si no, con el nombre).
+//  · CampoUbicacionPlan: al añadir o editar un plan, se escribe la ubicación,
+//    la app propone sitios del mapa (cerca del destino) y se ve el punto en un
+//    mapa pequeño; tocando el mapa se afina el punto exacto.
+// ============================================================================
+
+struct LugarMapa: Hashable {
+    var nombre: String                      // texto para buscar ("Museo del Prado, Madrid")
+    var latitud: Double? = nil
+    var longitud: Double? = nil
+
+    private var coordenadas: String? {
+        guard let lat = latitud, let lon = longitud else { return nil }
+        return String(format: "%.6f,%.6f", lat, lon)
+    }
+
+    /// Ruta en Apple Maps desde donde estés.
+    var urlAppleMaps: URL? {
+        var c = URLComponents(string: "https://maps.apple.com/")
+        c?.queryItems = [URLQueryItem(name: "daddr", value: coordenadas ?? nombre)]
+        return c?.url
+    }
+
+    /// Ruta en Google Maps (se abre la app si está instalada; si no, la web).
+    var urlGoogleMaps: URL? {
+        var c = URLComponents(string: "https://www.google.com/maps/dir/")
+        c?.queryItems = [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "destination", value: coordenadas ?? nombre)
+        ]
+        return c?.url
+    }
+
+    /// Ruta de varios puntos en orden (el mapa del día) en Google Maps, andando.
+    static func urlRutaGoogle(_ puntos: [CLLocationCoordinate2D]) -> URL? {
+        func texto(_ p: CLLocationCoordinate2D) -> String {
+            String(format: "%.6f,%.6f", p.latitude, p.longitude)
+        }
+        guard let primero = puntos.first, let ultimo = puntos.last else { return nil }
+        if puntos.count == 1 {
+            var c = URLComponents(string: "https://www.google.com/maps/search/")
+            c?.queryItems = [URLQueryItem(name: "api", value: "1"), URLQueryItem(name: "query", value: texto(primero))]
+            return c?.url
+        }
+        var items = [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "origin", value: texto(primero)),
+            URLQueryItem(name: "destination", value: texto(ultimo)),
+            URLQueryItem(name: "travelmode", value: "walking")
+        ]
+        // Google Maps admite hasta 9 paradas intermedias.
+        let intermedios = puntos.dropFirst().dropLast().prefix(9)
+        if !intermedios.isEmpty {
+            items.append(URLQueryItem(name: "waypoints", value: intermedios.map { texto($0) }.joined(separator: "|")))
+        }
+        var c = URLComponents(string: "https://www.google.com/maps/dir/")
+        c?.queryItems = items
+        return c?.url
+    }
+}
+
+/// Botón "Cómo llegar" que deja elegir Apple Maps o Google Maps.
+struct BotonComoLlegar: View {
+    let lugar: LugarMapa
+    var titulo: String = "Cómo llegar"
+    @Environment(\.openURL) private var abrirURL
+
+    var body: some View {
+        Menu {
+            if let url = lugar.urlAppleMaps {
+                Button {
+                    abrirURL(url)
+                } label: {
+                    Label("Apple Maps", systemImage: "map")
+                }
+            }
+            if let url = lugar.urlGoogleMaps {
+                Button {
+                    abrirURL(url)
+                } label: {
+                    Label("Google Maps", systemImage: "globe")
+                }
+            }
+        } label: {
+            Label(titulo, systemImage: "map.fill")
+                .font(.caption.bold())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+    }
+}
+
+// ============================================================================
+// BUSCAR LA UBICACIÓN EXACTA DE UN PLAN
+// ============================================================================
+
+struct LugarElegido: Equatable {
+    var nombre: String
+    var direccion: String
+    var latitud: Double
+    var longitud: Double
+
+    var coordenada: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: latitud, longitude: longitud)
+    }
+}
+
+/// Autocompletado de Apple Maps, centrado en el destino del viaje.
+final class BuscadorLugares: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published var sugerencias: [MKLocalSearchCompletion] = []
+    private let completer = MKLocalSearchCompleter()
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = [.pointOfInterest, .address]
+    }
+
+    /// Prioriza sitios cerca del destino (unos 50 km alrededor).
+    func acotar(lat: Double?, lon: Double?) {
+        guard let lat = lat, let lon = lon else { return }
+        completer.region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+            latitudinalMeters: 50_000, longitudinalMeters: 50_000
+        )
+    }
+
+    func buscar(_ texto: String) {
+        let t = texto.recortado
+        if t.count < 2 {
+            sugerencias = []
+            return
+        }
+        completer.queryFragment = t
+    }
+
+    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        let resultados = completer.results
+        DispatchQueue.main.async {
+            self.sugerencias = resultados
+        }
+    }
+
+    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        // Sin sugerencias: se puede seguir escribiendo el plan sin ubicación.
+    }
+
+    /// Posición exacta y dirección de una sugerencia.
+    static func resolver(_ sugerencia: MKLocalSearchCompletion) async -> LugarElegido? {
+        let peticion = MKLocalSearch.Request(completion: sugerencia)
+        guard let item = try? await MKLocalSearch(request: peticion).start().mapItems.first else { return nil }
+        let c = item.placemark.coordinate
+        let nombre = (item.name ?? "").recortado.isEmpty ? sugerencia.title : (item.name ?? sugerencia.title)
+        let direccion = sugerencia.subtitle.recortado.isEmpty ? (item.placemark.title ?? "") : sugerencia.subtitle
+        return LugarElegido(nombre: nombre, direccion: direccion, latitud: c.latitude, longitud: c.longitude)
+    }
+}
+
+/// Filas para escribir la ubicación de un plan y elegir el sitio exacto del mapa.
+struct CampoUbicacionPlan: View {
+    @Binding var texto: String
+    @Binding var elegida: LugarElegido?
+    let escapada: Escapada
+    /// Se llama al elegir un sitio (por ejemplo, para poner el nombre del plan si está vacío).
+    var alElegir: ((LugarElegido) -> Void)? = nil
+
+    @StateObject private var buscador = BuscadorLugares()
+    @State private var mostrarSugerencias = false
+    @State private var resolviendo = false
+
+    var body: some View {
+        TextField("Ubicación exacta (opcional): busca el sitio", text: $texto)
+            .textInputAutocapitalization(.words)
+            .autocorrectionDisabled()
+            .onAppear {
+                buscador.acotar(lat: escapada.latitud, lon: escapada.longitud)
+            }
+            .onChange(of: texto) { _, nuevo in
+                if let e = elegida, nuevo == e.nombre {
+                    mostrarSugerencias = false
+                    return
+                }
+                if elegida != nil { elegida = nil }     // ha escrito otra cosa: hay que elegir otra vez
+                mostrarSugerencias = !nuevo.recortado.isEmpty
+                buscador.buscar(nuevo)
+            }
+
+        if mostrarSugerencias && !buscador.sugerencias.isEmpty {
+            ForEach(Array(buscador.sugerencias.prefix(5)), id: \.self) { sugerencia in
+                Button {
+                    elegir(sugerencia)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "mappin.circle.fill")
+                            .foregroundStyle(.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(sugerencia.title)
+                                .foregroundStyle(.primary)
+                            if !sugerencia.subtitle.isEmpty {
+                                Text(sugerencia.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if resolviendo {
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Buscando el sitio en el mapa…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        if let lugar = elegida {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label(lugar.nombre, systemImage: "mappin.and.ellipse")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.green)
+                        if !lugar.direccion.isEmpty {
+                            Text(lugar.direccion)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button {
+                        elegida = nil
+                        texto = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Quitar la ubicación")
+                }
+                MiniMapaLugar(lugar: $elegida)
+                Text("Toca el mapa para afinar el punto exacto.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func elegir(_ sugerencia: MKLocalSearchCompletion) {
+        mostrarSugerencias = false
+        resolviendo = true
+        Task {
+            let lugar = await BuscadorLugares.resolver(sugerencia)
+            resolviendo = false
+            guard let lugar = lugar else { return }
+            elegida = lugar
+            texto = lugar.nombre
+            alElegir?(lugar)
+        }
+    }
+}
+
+/// Mapa pequeño con el punto del plan; tocándolo se mueve el punto.
+private struct MiniMapaLugar: View {
+    @Binding var lugar: LugarElegido?
+
+    var body: some View {
+        if let l = lugar {
+            MapReader { proxy in
+                Map(initialPosition: .region(MKCoordinateRegion(center: l.coordenada, latitudinalMeters: 700, longitudinalMeters: 700))) {
+                    Marker(l.nombre, coordinate: l.coordenada)
+                }
+                .onTapGesture { punto in
+                    if let c = proxy.convert(punto, from: .local) {
+                        lugar?.latitud = c.latitude
+                        lugar?.longitud = c.longitude
+                    }
+                }
+            }
+            .id(l.nombre)                       // otro sitio elegido: el mapa se recoloca
+            .frame(height: 170)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+}
+
+extension LugarElegido {
+    /// La ubicación que ya tiene un plan (si está en el mapa).
+    init?(actividad a: Actividad) {
+        guard let lat = a.latitud, let lon = a.longitud else { return nil }
+        self.init(nombre: a.nombreSitio, direccion: a.direccion, latitud: lat, longitud: lon)
+    }
+}

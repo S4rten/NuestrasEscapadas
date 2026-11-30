@@ -290,6 +290,7 @@ struct OpcionesSecciones: View {
             a.urlReserva = o.enlace
             a.entrada = escapada.fechaInicio.conHora(15)
             a.salida = escapada.fechaFin.conHora(11)
+            if o.precio > 0 { PreciosPendientes.porReserva[a.id] = o.precio }   // el precio pasa también
             hoja = .alojamiento(a)
         case .vuelo:
             var v = Vuelo()
@@ -298,6 +299,7 @@ struct OpcionesSecciones: View {
             v.urlReserva = o.enlace
             v.fechaHoraSalida = escapada.fechaInicio.conHora(9)
             v.fechaHoraLlegada = v.fechaHoraSalida.addingTimeInterval(9000)
+            if o.precio > 0 { PreciosPendientes.porReserva[v.id] = o.precio }
             hoja = .vuelo(v)
         case .tren:
             var t = TrenViaje()
@@ -305,6 +307,7 @@ struct OpcionesSecciones: View {
             t.urlReserva = o.enlace
             t.fechaHoraSalida = escapada.fechaInicio.conHora(9)
             t.fechaHoraLlegada = t.fechaHoraSalida.addingTimeInterval(9000)
+            if o.precio > 0 { PreciosPendientes.porReserva[t.id] = o.precio }
             hoja = .tren(t)
         default:
             break

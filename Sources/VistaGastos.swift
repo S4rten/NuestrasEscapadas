@@ -16,21 +16,36 @@ struct GastosSecciones: View {
         let resumen = ResumenGastos(gastos: gastos, miId: sesion.miId, pagos: almacen.pagosDe(escapada.id))
         let pareja = almacen.nombreDePareja(miId: sesion.miId)
         let hayPareja = almacen.hayPareja(miId: sesion.miId)
+        let totalReservas = gastos.filter { $0.esDeReserva }.reduce(0) { $0 + $1.importe }
 
-        SeccionPresupuesto(escapada: escapada, gastado: resumen.total, hoja: $hoja)
+        SeccionPresupuesto(escapada: escapada, gastado: resumen.total, hoja: $hoja, deReservas: totalReservas)
 
         Section {
             VStack(spacing: 10) {
-                HStack {
+                HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("TOTAL DEL VIAJE")
                             .font(.caption2.bold())
                             .foregroundStyle(.secondary)
                         Text(resumen.total.formatoDivisa())
                             .font(.title2.bold().monospacedDigit())
+                        // Lo que le toca a cada uno según el reparto de cada gasto.
+                        if resumen.total > 0 {
+                            Text(textoPorPersona(resumen, pareja: pareja))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if totalReservas > 0 {
+                            Text("🎫 Incluye \(totalReservas.formatoDivisa()) de reservas")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
+                        Text("HA PAGADO")
+                            .font(.caption2.bold())
                         Text("\(sesion.miNombre): \(resumen.pagadoPorMi.formatoDivisa())")
                         Text("\(pareja): \(resumen.pagadoPorPareja.formatoDivisa())")
                     }
@@ -78,7 +93,7 @@ struct GastosSecciones: View {
         } header: {
             Text("Gastos compartidos")
         } footer: {
-            Text("Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo.")
+            Text("Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en vuelos, trenes y alojamientos (Reservas) aparecen aquí solos.")
         }
 
         SeccionPagosPareja(escapada: escapada)
@@ -86,6 +101,16 @@ struct GastosSecciones: View {
         if !gastos.isEmpty {
             SeccionGastosPorDia(escapada: escapada, gastos: gastos)
         }
+    }
+
+    /// "620,00 € por persona", o lo de cada uno si el reparto no es a medias.
+    private func textoPorPersona(_ r: ResumenGastos, pareja: String) -> String {
+        let mia = r.miParte
+        let suya = r.total - r.miParte
+        if abs(mia - suya) < 0.01 {
+            return "\(mia.formatoDivisa()) por persona"
+        }
+        return "Por persona: \(sesion.miNombre) \(mia.formatoDivisa()) · \(pareja) \(suya.formatoDivisa())"
     }
 
     private func textoSaldo(_ saldo: Double, pareja: String) -> String {
@@ -125,6 +150,11 @@ struct GastosSecciones: View {
                     Text("⚖️ \(reparto)")
                         .font(.caption2.bold())
                         .foregroundStyle(Color.accentColor)
+                }
+                if gasto.esDeReserva {
+                    Text("🎫 Precio de una reserva")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer()

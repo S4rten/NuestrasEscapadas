@@ -1,0 +1,329 @@
+import SwiftUI
+
+// ============================================================================
+// PRECIO DE LAS RESERVAS (vuelos, trenes y alojamientos)
+// El precio se guarda como un gasto normal enlazado a la reserva (mismo ID de
+// siempre: "reserva-<id de la reserva>"). Así sale en Gastos, cuenta para el
+// presupuesto y para las cuentas entre vosotros sin duplicar nada.
+// Se puede cambiar desde la reserva o desde Gastos: es el mismo gasto.
+// ============================================================================
+
+struct DatosPrecio: Equatable {
+    var importeTexto: String = ""
+    var divisa: String = "EUR"
+    var tasaTexto: String = "1"
+    var pagadoPorId: String = ""
+    var porcentajePagador: Double = 50
+    var modo: ModoReparto = .aMedias
+    var cargado = false                     // ya se leyó el gasto enlazado
+
+    var importe: Double { DatosPrecio.numero(importeTexto) ?? 0 }
+    var tasa: Double { divisa == "EUR" ? 1 : (DatosPrecio.numero(tasaTexto) ?? 0) }
+    var importeEuros: Double { importe * tasa }
+    var tienePrecio: Bool { importe > 0 }
+
+    /// Sin precio vale; con precio en otra moneda hace falta la tasa.
+    var valido: Bool {
+        let texto = importeTexto.recortado
+        if texto.isEmpty { return true }
+        return DatosPrecio.numero(texto) != nil && importe >= 0 && tasa > 0
+    }
+
+    static func numero(_ texto: String) -> Double? {
+        Double(texto.recortado.replacingOccurrences(of: ",", with: "."))
+    }
+
+    static func texto(_ valor: Double) -> String {
+        String(format: "%.2f", valor).replacingOccurrences(of: ".", with: ",")
+    }
+}
+
+/// Precio que trae una opción al pasarla a Reservas (se usa al abrir el formulario).
+@MainActor
+enum PreciosPendientes {
+    static var porReserva: [String: Double] = [:]
+}
+
+enum GastoDeReserva {
+    static func idGasto(para reservaId: String) -> String {
+        "reserva-\(reservaId)"
+    }
+
+    /// El gasto con el precio de una reserva (si lo tiene).
+    @MainActor
+    static func gasto(de reservaId: String, almacen: Almacen) -> Gasto? {
+        guard !reservaId.isEmpty else { return nil }
+        let id = idGasto(para: reservaId)
+        return almacen.gastos.first { $0.id == id } ?? almacen.gastos.first { $0.reservaId == reservaId }
+    }
+
+    /// Datos para el formulario de la reserva: los del gasto enlazado o vacíos (pagado por mí).
+    @MainActor
+    static func datos(de reservaId: String, almacen: Almacen, miId: String) -> DatosPrecio {
+        var d = DatosPrecio()
+        d.cargado = true
+        if let g = gasto(de: reservaId, almacen: almacen) {
+            d.importeTexto = DatosPrecio.texto(g.importeOriginal)
+            d.divisa = g.codigoDivisa
+            d.tasaTexto = textoTasa(g.tasaAEuros)
+            d.pagadoPorId = g.pagadoPorId
+            d.porcentajePagador = g.porcentajePagador
+            d.modo = ModoReparto.para(g.porcentajePagador)
+        } else {
+            d.pagadoPorId = miId
+            // Viene de Opciones con precio: se propone ese precio (en euros).
+            if let sugerido = PreciosPendientes.porReserva.removeValue(forKey: reservaId), sugerido > 0 {
+                d.importeTexto = DatosPrecio.texto(sugerido)
+            }
+        }
+        return d
+    }
+
+    /// Crea o actualiza el gasto de la reserva; si se quitó el precio, lo borra.
+    @MainActor
+    static func guardar(_ datos: DatosPrecio, reservaId: String, escapadaId: String, concepto: String,
+                        categoria: CategoriaGasto, fecha: Date, almacen: Almacen, miId: String) {
+        let existente = gasto(de: reservaId, almacen: almacen)
+        guard datos.tienePrecio, datos.tasa > 0 else {
+            if let g = existente { almacen.borrar(id: g.id, de: .gastos) }
+            return
+        }
+        var g = existente ?? Gasto()
+        if existente == nil { g.id = idGasto(para: reservaId) }
+        g.escapadaId = escapadaId
+        g.reservaId = reservaId
+        g.concepto = concepto
+        g.importeOriginal = datos.importe
+        g.codigoDivisa = datos.divisa
+        g.tasaAEuros = datos.tasa
+        g.importe = datos.importeEuros
+        g.pagadoPorId = datos.pagadoPorId.isEmpty ? miId : datos.pagadoPorId
+        g.porcentajePagador = min(max(datos.porcentajePagador, 0), 100)
+        g.categoria = categoria.rawValue
+        g.fecha = fecha
+        almacen.guardar(g, en: .gastos)
+    }
+}
+
+// ============================================================================
+// SECCIÓN "PRECIO" DE LOS FORMULARIOS DE RESERVA
+// ============================================================================
+
+struct SeccionPrecioReserva: View {
+    @EnvironmentObject var almacen: Almacen
+    @EnvironmentObject var sesion: Sesion
+    @EnvironmentObject var divisas: ServicioDivisas
+
+    @Binding var datos: DatosPrecio
+    let escapada: Escapada
+
+    private var divisasSugeridas: [String] {
+        var lista: [String] = []
+        for codigo in ["EUR", escapada.divisaDestino, "USD", "GBP", datos.divisa] where !lista.contains(codigo) {
+            lista.append(codigo)
+        }
+        return lista
+    }
+
+    private var pagadores: [Miembro] {
+        var lista: [Miembro] = [Miembro(id: sesion.miId, nombre: sesion.miNombre)]
+        for m in almacen.miembros where m.id != sesion.miId {
+            lista.append(m)
+        }
+        if !datos.pagadoPorId.isEmpty && !lista.contains(where: { $0.id == datos.pagadoPorId }) {
+            lista.append(Miembro(id: datos.pagadoPorId, nombre: almacen.nombreDePareja(miId: sesion.miId)))
+        }
+        return lista
+    }
+
+    /// La otra persona (o quien pagó, si no he sido yo).
+    private var otraPersona: Miembro {
+        let pagador = datos.pagadoPorId.isEmpty ? sesion.miId : datos.pagadoPorId
+        if pagador != sesion.miId {
+            return pagadores.first(where: { $0.id == pagador })
+                ?? Miembro(id: pagador, nombre: almacen.nombreDePareja(miId: sesion.miId))
+        }
+        return almacen.miembros.first(where: { $0.id != sesion.miId })
+            ?? Miembro(id: "pareja", nombre: almacen.nombreDePareja(miId: sesion.miId))
+    }
+
+    var body: some View {
+        Section {
+            HStack {
+                TextField("Precio total (opcional)", text: $datos.importeTexto)
+                    .keyboardType(.decimalPad)
+                Picker("Moneda", selection: divisaElegida) {
+                    ForEach(divisasSugeridas, id: \.self) { codigo in
+                        Text(codigo).tag(codigo)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+            }
+
+            if datos.divisa != "EUR" {
+                HStack {
+                    Text("1 \(datos.divisa) =")
+                    TextField("0,00", text: $datos.tasaTexto)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                    Text("€")
+                }
+                if datos.importe > 0 && datos.tasa > 0 {
+                    HStack {
+                        Text("Equivale a")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(datos.importeEuros.formatoDivisa())
+                            .font(.subheadline.bold().monospacedDigit())
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+            }
+
+            if datos.tienePrecio {
+                Picker("¿Quién pagó?", selection: pagadorElegido) {
+                    ForEach(pagadores) { p in
+                        Text(p.nombre).tag(p.id)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Picker("Reparto", selection: repartoPorPersona) {
+                    Text("A medias").tag("aMedias")
+                    Text(sesion.miNombre).tag(sesion.miId)
+                    Text(otraPersona.nombre).tag(otraPersona.id)
+                    Text(ModoReparto.personalizado.etiqueta).tag("personalizado")
+                }
+
+                if datos.modo == .personalizado {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Slider(value: $datos.porcentajePagador, in: 0...100, step: 5)
+                        Text("Quien paga: \(Int(datos.porcentajePagador.rounded())) % · La otra persona: \(100 - Int(datos.porcentajePagador.rounded())) %")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("Precio")
+        } footer: {
+            Text(datos.tienePrecio
+                 ? "Se apunta como gasto del viaje: sale en Gastos, cuenta para el presupuesto y para las cuentas entre vosotros. Si lo borras aquí, se quita también de Gastos."
+                 : "Opcional. Si pones lo que costó, se apunta solo en Gastos y en el presupuesto, con quién lo pagó.")
+        }
+    }
+
+    // MARK: Enlaces con lógica
+
+    /// Al cambiar de moneda se propone la tasa de hoy (se puede corregir).
+    private var divisaElegida: Binding<String> {
+        Binding(
+            get: { datos.divisa },
+            set: { nueva in
+                datos.divisa = nueva
+                if nueva == "EUR" {
+                    datos.tasaTexto = "1"
+                } else if let t = divisas.tasaAEuros(de: nueva) {
+                    datos.tasaTexto = textoTasa(t)
+                } else {
+                    datos.tasaTexto = ""
+                }
+            }
+        )
+    }
+
+    /// Si cambia quién pagó, "Todo de Ana" sigue siendo de Ana.
+    private var pagadorElegido: Binding<String> {
+        Binding(
+            get: { datos.pagadoPorId.isEmpty ? sesion.miId : datos.pagadoPorId },
+            set: { nuevo in
+                let anterior = datos.pagadoPorId.isEmpty ? sesion.miId : datos.pagadoPorId
+                datos.pagadoPorId = nuevo
+                guard anterior != nuevo else { return }
+                if datos.modo == .todoQuienPaga {
+                    datos.modo = .todoElOtro
+                } else if datos.modo == .todoElOtro {
+                    datos.modo = .todoQuienPaga
+                }
+                if let p = datos.modo.porcentaje { datos.porcentajePagador = p }
+            }
+        )
+    }
+
+    /// Reparto por persona: "aMedias", el ID de quien carga con todo, o "personalizado".
+    private var repartoPorPersona: Binding<String> {
+        Binding(
+            get: {
+                let pagador = datos.pagadoPorId.isEmpty ? sesion.miId : datos.pagadoPorId
+                let otro = otraPersona.id
+                switch datos.modo {
+                case .aMedias: return "aMedias"
+                case .personalizado: return "personalizado"
+                case .todoQuienPaga: return pagador == sesion.miId ? sesion.miId : otro
+                case .todoElOtro: return pagador == sesion.miId ? otro : sesion.miId
+                }
+            },
+            set: { valor in
+                let pagueYo = (datos.pagadoPorId.isEmpty ? sesion.miId : datos.pagadoPorId) == sesion.miId
+                if valor == "aMedias" {
+                    datos.modo = .aMedias
+                } else if valor == "personalizado" {
+                    datos.modo = .personalizado
+                } else if valor == sesion.miId {
+                    datos.modo = pagueYo ? .todoQuienPaga : .todoElOtro
+                } else {
+                    datos.modo = pagueYo ? .todoElOtro : .todoQuienPaga
+                }
+                if let p = datos.modo.porcentaje { datos.porcentajePagador = p }
+            }
+        )
+    }
+}
+
+/// Línea de las tarjetas de Reservas: "💶 240,00 € · pagó Eric · a medias".
+struct FilaPrecioReserva: View {
+    @EnvironmentObject var almacen: Almacen
+    @EnvironmentObject var sesion: Sesion
+    let reservaId: String
+
+    var body: some View {
+        if let g = GastoDeReserva.gasto(de: reservaId, almacen: almacen) {
+            HStack(spacing: 6) {
+                Text("💶 \(textoImporte(g))")
+                    .font(.caption.bold().monospacedDigit())
+                Text("· pagó \(nombre(g.pagadoPorId))\(textoReparto(g))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func textoImporte(_ g: Gasto) -> String {
+        g.codigoDivisa == "EUR"
+            ? g.importe.formatoDivisa()
+            : "\(g.importeOriginal.formatoDivisa(g.codigoDivisa)) (≈ \(g.importe.formatoDivisa()))"
+    }
+
+    private func nombre(_ id: String) -> String {
+        id == sesion.miId ? sesion.miNombre : almacen.nombre(de: id, miId: sesion.miId)
+    }
+
+    private func textoReparto(_ g: Gasto) -> String {
+        switch ModoReparto.para(g.porcentajePagador) {
+        case .aMedias:
+            return " · a medias"
+        case .todoQuienPaga:
+            return " · todo suyo"
+        case .todoElOtro:
+            let otro = g.pagadoPorId == sesion.miId ? almacen.nombreDePareja(miId: sesion.miId) : sesion.miNombre
+            return " · todo de \(otro)"
+        case .personalizado:
+            let p = Int(g.porcentajePagador.rounded())
+            return " · \(p) / \(100 - p)"
+        }
+    }
+}

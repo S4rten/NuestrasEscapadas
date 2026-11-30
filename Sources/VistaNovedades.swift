@@ -59,13 +59,22 @@ final class VistoReciente: ObservableObject {
 }
 
 extension Almacen {
+    /// Días que se guarda la actividad reciente (lo más antiguo se borra solo).
+    static let diasNovedades = 7
+
+    /// Solo lo de los últimos 7 días.
+    var novedadesRecientes: [Novedad] {
+        let limite = Date().sumando(dias: -Almacen.diasNovedades)
+        return novedades.filter { $0.fecha >= limite }
+    }
+
     /// Novedades de la pareja (no las mías), de la más reciente a la más antigua.
     func novedadesDePareja(miId: String) -> [Novedad] {
-        novedades.filter { $0.autorId != miId }.sorted { $0.fecha > $1.fecha }
+        novedadesRecientes.filter { $0.autorId != miId }.sorted { $0.fecha > $1.fecha }
     }
 
     func hayNovedades(escapadaId: String, miId: String, desde: Date) -> Bool {
-        novedades.contains { $0.autorId != miId && $0.escapadaId == escapadaId && $0.fecha > desde }
+        novedadesRecientes.contains { $0.autorId != miId && $0.escapadaId == escapadaId && $0.fecha > desde }
     }
 
     /// Texto que se puede enseñar: si es de una sorpresa oculta para mí, sin detalles.
@@ -116,7 +125,7 @@ struct NovedadesView: View {
     }
 
     var body: some View {
-        let todas = (incluirMias ? almacen.novedades.sorted { $0.fecha > $1.fecha } : almacen.novedadesDePareja(miId: sesion.miId))
+        let todas = (incluirMias ? almacen.novedadesRecientes.sorted { $0.fecha > $1.fecha } : almacen.novedadesDePareja(miId: sesion.miId))
         let limite = corte ?? visto.ultimaVistaGeneral
         let nuevas = agrupar(todas.filter { $0.fecha > limite })
         let antiguas = agrupar(todas.filter { $0.fecha <= limite })
@@ -146,7 +155,7 @@ struct NovedadesView: View {
                     }
                 }
                 if !antiguas.isEmpty {
-                    Section("Últimos 30 días") {
+                    Section("Últimos 7 días") {
                         ForEach(antiguas) { g in fila(g, nueva: false) }
                     }
                 }
@@ -163,6 +172,12 @@ struct NovedadesView: View {
                 visto.marcarGeneral()
             }
         }
+    }
+
+    /// Cuándo pasó, sin segundos: "ahora mismo", "hace 5 min", "hace 2 h", "ayer"…
+    private func textoHace(_ fecha: Date) -> String {
+        if Date().timeIntervalSince(fecha) < 60 { return "ahora mismo" }
+        return fecha.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     }
 
     private func fila(_ g: GrupoNovedad, nueva: Bool) -> some View {
@@ -185,7 +200,8 @@ struct NovedadesView: View {
                             .lineLimit(1)
                         Text("·")
                     }
-                    Text(g.primera.fecha, style: .relative)
+                    // Sin segundos ni contador en marcha: "ahora mismo", "hace 5 min", "ayer"…
+                    Text(textoHace(g.primera.fecha))
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -210,7 +226,7 @@ struct BotonNovedades: View {
 
     var body: some View {
         let limite = visto.ultimaVistaGeneral
-        let hayNuevas = almacen.novedades.contains { $0.autorId != sesion.miId && $0.fecha > limite }
+        let hayNuevas = almacen.novedadesRecientes.contains { $0.autorId != sesion.miId && $0.fecha > limite }
 
         Button(action: accion) {
             Image(systemName: hayNuevas ? "bell.badge.fill" : "bell")

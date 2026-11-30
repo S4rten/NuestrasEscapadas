@@ -692,6 +692,10 @@ final class Almacen: ObservableObject {
             lote.deleteDocument(referencia(.billetes, b.id))
             lote.deleteDocument(referencia(.billetesDatos, b.id))
         }
+        // El precio de la reserva (su gasto enlazado) se va con ella.
+        for g in gastos where g.reservaId == id {
+            lote.deleteDocument(referencia(.gastos, g.id))
+        }
         lote.deleteDocument(referencia(coleccion, id))
         lote.commit { [weak self] error in
             if let error = error {
@@ -816,11 +820,11 @@ final class Almacen: ObservableObject {
         try? referencia(.novedades, n.id).setData(from: n)
     }
 
-    /// Las novedades de hace más de 30 días se borran solas (una vez por sesión).
+    /// Las novedades de hace más de 7 días se borran solas (una vez por sesión).
     private func limpiarNovedadesAntiguas() {
         guard !novedadesLimpiadas, !codigo.isEmpty else { return }
         novedadesLimpiadas = true
-        let limite = Date().sumando(dias: -30)
+        let limite = Date().sumando(dias: -Almacen.diasNovedades)
         let viejas = novedades.filter { $0.fecha < limite }.prefix(400)
         guard !viejas.isEmpty else { return }
         let lote = Firestore.firestore().batch()
