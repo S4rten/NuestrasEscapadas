@@ -93,7 +93,7 @@ struct GastosSecciones: View {
         } header: {
             Text("Gastos compartidos")
         } footer: {
-            Text("Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en vuelos, trenes y alojamientos (Reservas) aparecen aquí solos.")
+            Text("Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en Reservas (vuelos, trenes, alojamientos y entradas) aparecen aquí solos, con el total de todas las personas.")
         }
 
         SeccionPagosPareja(escapada: escapada)
@@ -136,6 +136,13 @@ struct GastosSecciones: View {
         }
     }
 
+    /// "🎫 Precio de una reserva" o, si es para varias personas, "🎫 Reserva: 2 personas × 120,00 €".
+    private func textoReserva(_ gasto: Gasto) -> String {
+        guard gasto.unidades > 1 else { return "🎫 Precio de una reserva" }
+        let porPersona = gasto.importe / Double(gasto.unidades)
+        return "🎫 Reserva: \(gasto.unidades) personas × \(porPersona.formatoDivisa())"
+    }
+
     private func filaGasto(_ gasto: Gasto) -> some View {
         HStack(spacing: 10) {
             Text(CategoriaGasto.icono(para: gasto.categoria))
@@ -152,7 +159,7 @@ struct GastosSecciones: View {
                         .foregroundStyle(Color.accentColor)
                 }
                 if gasto.esDeReserva {
-                    Text("🎫 Precio de una reserva")
+                    Text(textoReserva(gasto))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -276,6 +283,13 @@ struct FormularioGasto: View {
 
                     TextField("Importe en \(divisa) (ej: 42,50)", text: $importeTexto)
                         .keyboardType(.decimalPad)
+
+                    // Precio de una reserva para varias personas: aquí va el total.
+                    if let g = existente, g.esDeReserva, g.unidades > 1 {
+                        Text("🎫 Es el precio de una reserva para \(g.unidades) personas: aquí va el total de todas. En Reservas se ve lo de 1 persona.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
                     NavigationLink {
                         SelectorDivisaView(seleccion: $divisa, sugeridas: divisasSugeridas)

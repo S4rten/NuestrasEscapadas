@@ -98,6 +98,11 @@ extension Almacen {
             }
         }
 
+        // Entradas y tours (Reservas › Entradas) de este día o con fecha abierta.
+        let entradasDelDia = entradasDe(escapada.id).filter { en in
+            !en.conFecha || calendario.isDate(en.fecha, inSameDayAs: fecha)
+        }
+
         for actividad in actividadesDe(escapada.id) where actividad.dia == dia {
             // Con la posición exacta (si se eligió en el mapa) la ruta lleva justo al sitio.
             let lugar = LugarMapa(
@@ -105,11 +110,21 @@ extension Almacen {
                 latitud: actividad.latitud,
                 longitud: actividad.longitud
             )
+            var subtitulo = actividad.todoElDia ? "Ocupa todo el día" : (actividad.hora == nil ? "Sin hora fija" : "Plan del día")
+            // Plan de varios días: en qué días está (ej: "días 3 a 5").
+            if !actividad.grupoDias.isEmpty,
+               let dias = PlanVariosDias.textoDias(PlanVariosDias.copias(de: actividad, almacen: self).map { $0.dia }) {
+                subtitulo += " · \(dias.lowercased())"
+            }
+            // Ya tenéis la entrada de ese sitio (está en Reservas › Entradas).
+            if entradasDelDia.contains(where: { Entrada.mismoSitio($0.nombre, actividad.nombreSitio) }) {
+                subtitulo += " · 🎟️ con entrada"
+            }
             lista.append(EventoLinea(
                 id: "actividad-\(actividad.id)",
                 hora: actividad.todoElDia ? nil : actividad.hora,
                 titulo: actividad.nombreSitio,
-                subtitulo: actividad.todoElDia ? "Ocupa todo el día" : (actividad.hora == nil ? "Sin hora fija" : "Plan del día"),
+                subtitulo: subtitulo,
                 icono: actividad.todoElDia ? "🌞" : "📍",
                 actividadId: actividad.id,
                 completada: actividad.completada,
@@ -117,6 +132,30 @@ extension Almacen {
                 ruta: lugar.urlAppleMaps,
                 todoElDia: actividad.todoElDia,
                 lugar: lugar
+            ))
+        }
+
+        // Entradas y tours con día. Si ya hay un plan de ese sitio ese día, no se repite:
+        // el plan lleva la marca «con entrada».
+        for en in entradasDelDia where en.conFecha {
+            let yaEnElPlan = actividadesDe(escapada.id).contains { a in
+                a.dia == dia && Entrada.mismoSitio(a.nombreSitio, en.nombre)
+            }
+            if yaEnElPlan { continue }
+            let lugarEntrada = en.lugar(destino: escapada.destino)
+            var detalles = [en.tipoEntrada.esTour ? "🎟️ Tour reservado" : "🎟️ Con entrada"]
+            if !en.conHora { detalles.append("Sin hora fija") }
+            lista.append(EventoLinea(
+                id: "ticket-\(en.id)",
+                hora: en.conHora ? en.fecha : nil,
+                titulo: en.nombreVisible,
+                subtitulo: detalles.joined(separator: " · "),
+                icono: en.tipoEntrada.emoji,
+                actividadId: nil,
+                completada: false,
+                enlace: urlDesdeTexto(en.urlReserva),
+                ruta: lugarEntrada?.urlAppleMaps,
+                lugar: lugarEntrada
             ))
         }
 

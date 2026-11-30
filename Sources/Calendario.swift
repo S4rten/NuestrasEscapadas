@@ -84,6 +84,22 @@ enum Calendario {
                       lugar: h.direccion, notas: notas)
         }
 
+        // Entradas y tours con día (con hora: aviso 1 h antes; sin hora: todo el día).
+        for en in almacen.entradasDe(escapada.id) where en.conFecha {
+            let titulo = "\(en.tipoEntrada.emoji) \(en.nombreVisible)"
+            let notasEntrada = [en.tipoEntrada.nombre, en.localizador.isEmpty ? "" : "Ref.: \(en.localizador)", en.notas]
+                .filter { !$0.isEmpty }
+                .joined(separator: "\n")
+            if en.conHora {
+                try crear(titulo, inicio: en.fecha, fin: en.fecha.addingTimeInterval(2 * 3600),
+                          lugar: en.direccion, notas: notasEntrada, alarmaMinutos: 60)
+            } else {
+                let dia = en.fecha.inicioDelDia
+                try crear(titulo, inicio: dia, fin: dia, todoElDia: true,
+                          lugar: en.direccion, notas: notasEntrada)
+            }
+        }
+
         for a in almacen.actividadesDe(escapada.id) {
             let dia = escapada.fechaParaDia(a.dia)
             if a.todoElDia {

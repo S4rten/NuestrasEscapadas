@@ -92,6 +92,34 @@ struct ReservasSecciones: View {
         } footer: {
             Text("Toca una reserva para editarla y desliza para borrarla. En los vuelos y trenes, «Billetes» guarda la tarjeta de embarque o el QR como foto.")
         }
+
+        // Entradas y tours: museos, parques, espectáculos, free tours, tours de pago…
+        Section {
+            ForEach(almacen.entradasDe(escapada.id)) { entrada in
+                VStack(alignment: .leading, spacing: 8) {
+                    TarjetaEntrada(entrada: entrada, destino: escapada.destino)
+                    BotonBilletes(reservaId: entrada.id, titulo: entrada.nombreVisible, hoja: $hoja)
+                }
+                    .contentShape(Rectangle())
+                    .onTapGesture { hoja = .entrada(entrada) }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            almacen.borrarReserva(id: entrada.id, de: .entradas)
+                        } label: {
+                            Label("Borrar", systemImage: "trash")
+                        }
+                    }
+            }
+            Button {
+                hoja = .entrada(nil)
+            } label: {
+                Label("Añadir entrada o tour", systemImage: "ticket.fill")
+            }
+        } header: {
+            Text("Entradas y tours")
+        } footer: {
+            Text("Museos, parques, espectáculos, free tours o tours de pago. Con día salen en la línea del tiempo del Plan. El precio es el de 1 persona: en Gastos se apunta el de todas. En «Billetes» puedes guardar el QR de la entrada.")
+        }
     }
 }
 

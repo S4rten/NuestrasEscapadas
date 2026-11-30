@@ -33,6 +33,7 @@ enum HojaDetalle: Identifiable {
     case vuelo(Vuelo?)
     case tren(TrenViaje?)
     case alojamiento(Alojamiento?)
+    case entrada(Entrada?)
     case gasto(Gasto?)
     case gastoEnDia(Date)
     case camaraReto(Reto)
@@ -45,6 +46,7 @@ enum HojaDetalle: Identifiable {
         case .vuelo(let v): return "vuelo-\(v?.id ?? "nuevo")"
         case .tren(let t): return "tren-\(t?.id ?? "nuevo")"
         case .alojamiento(let a): return "alojamiento-\(a?.id ?? "nuevo")"
+        case .entrada(let en): return "entradaTicket-\(en?.id ?? "nuevo")"
         case .gasto(let g): return "gasto-\(g?.id ?? "nuevo")"
         case .gastoEnDia(let fecha): return "gasto-dia-\(Int(fecha.timeIntervalSince1970))"
         case .camaraReto(let r): return "reto-camara-\(r.id)"
@@ -274,6 +276,8 @@ struct DetalleEscapadaView: View {
             FormularioTren(escapada: e, existente: t, esBorrador: noGuardado(t?.id, en: almacen.trenes.map { $0.id }))
         case .alojamiento(let a):
             FormularioAlojamiento(escapada: e, existente: a, esBorrador: noGuardado(a?.id, en: almacen.alojamientos.map { $0.id }))
+        case .entrada(let en):
+            FormularioEntrada(escapada: e, existente: en, esBorrador: noGuardado(en?.id, en: almacen.entradas.map { $0.id }))
         case .gasto(let g):
             FormularioGasto(escapada: e, existente: g)
         case .gastoEnDia(let fecha):

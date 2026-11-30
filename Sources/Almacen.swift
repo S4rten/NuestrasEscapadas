@@ -46,6 +46,7 @@ final class Almacen: ObservableObject {
     @Published private(set) var opciones: [Opcion] = []
     @Published private(set) var huchas: [Hucha] = []
     @Published private(set) var aportaciones: [Aportacion] = []
+    @Published private(set) var entradas: [Entrada] = []
     /// Imágenes de billetes ya descargadas, por ID. Solo se bajan cuando se ven.
     @Published private(set) var billetesDescargados: [String: Data] = [:]
     /// true si el espacio no admite iPhones nuevos (se cambia en Ajustes).
@@ -213,6 +214,7 @@ final class Almacen: ObservableObject {
         escuchar(.opciones, en: base, destino: \Almacen.opciones)
         escuchar(.huchas, en: base, destino: \Almacen.huchas)
         escuchar(.aportaciones, en: base, destino: \Almacen.aportaciones)
+        escuchar(.entradas, en: base, destino: \Almacen.entradas)
         escucharMiembros(en: base)
     }
 
@@ -238,6 +240,7 @@ final class Almacen: ObservableObject {
         opciones = []
         huchas = []
         aportaciones = []
+        entradas = []
         billetesDescargados = [:]
         billetesEnDescarga = []
         espacioCerrado = false
@@ -379,6 +382,14 @@ final class Almacen: ObservableObject {
 
     func alojamientosDe(_ id: String) -> [Alojamiento] {
         alojamientos.filter { $0.escapadaId == id }.sorted { $0.entrada < $1.entrada }
+    }
+
+    /// Entradas y tours: primero las que tienen día (por fecha y hora); al final, las de fecha abierta.
+    func entradasDe(_ id: String) -> [Entrada] {
+        entradas.filter { $0.escapadaId == id }.sorted { a, b in
+            if a.conFecha != b.conFecha { return a.conFecha }
+            return a.conFecha ? a.fecha < b.fecha : a.creadoEn < b.creadoEn
+        }
     }
 
     func gastosDe(_ id: String) -> [Gasto] {
@@ -561,6 +572,7 @@ final class Almacen: ObservableObject {
             lote.deleteDocument(referencia(.billetesDatos, b.id))
         }
         for o in opciones where o.escapadaId == escapada.id { lote.deleteDocument(referencia(.opciones, o.id)) }
+        for en in entradas where en.escapadaId == escapada.id { lote.deleteDocument(referencia(.entradas, en.id)) }
         lote.deleteDocument(referencia(.escapadas, escapada.id))
         lote.commit { [weak self] error in
             if let error = error {
@@ -763,6 +775,7 @@ final class Almacen: ObservableObject {
         case .opciones: return opciones.contains { $0.id == id }
         case .huchas: return huchas.contains { $0.id == id }
         case .aportaciones: return aportaciones.contains { $0.id == id }
+        case .entradas: return entradas.contains { $0.id == id }
         case .fotos, .billetesDatos: return false
         }
     }
@@ -778,6 +791,8 @@ final class Almacen: ObservableObject {
             return ("🚂", "añadió un tren \(t.estacionOrigen) → \(t.estacionDestino)", t.escapadaId)
         case let a as Alojamiento:
             return ("🛏️", "añadió el alojamiento \(a.nombre.isEmpty ? "reservado" : a.nombre)", a.escapadaId)
+        case let en as Entrada:
+            return ("🎟️", "añadió una entrada: \(en.nombreVisible)", en.escapadaId)
         case let g as Gasto:
             return ("💶", "añadió un gasto: \(g.concepto) (\(g.importe.formatoDivisa()))", g.escapadaId)
         case let c as ItemChecklist:

@@ -23,6 +23,9 @@ struct PlanSecciones: View {
     @State private var editandoHora: Actividad? = nil     // plan al que se le pone o cambia la hora
     @State private var ubicacionTexto = ""                 // ubicación exacta del plan nuevo (opcional)
     @State private var ubicacionElegida: LugarElegido? = nil
+    @State private var variosDias = false                  // el plan nuevo va en varios días (como «todo el día»)
+    @State private var diasElegidos: Set<Int> = []
+    @State private var borrandoGrupo: Actividad? = nil     // plan de varios días que se quiere borrar
 
     /// Modo "Hoy": si estáis de viaje, el Plan se abre directamente en el día de hoy.
     init(escapada: Escapada, hoja: Binding<HojaDetalle?>) {
@@ -69,11 +72,25 @@ struct PlanSecciones: View {
                 if nombre.recortado.isEmpty { nombre = lugar.nombre }
             }
 
-            Toggle("Ocupa todo el día", isOn: $todoElDia)
-            if !todoElDia {
-                Toggle("Hora fija", isOn: $conHora)
-                if conHora {
-                    DatePicker("Hora", selection: $hora, displayedComponents: .hourAndMinute)
+            // Varios días: el mismo plan en cada día marcado, como «todo el día» (ej: 3 días en Mérida).
+            if escapada.totalDias > 1 {
+                Toggle("Varios días", isOn: $variosDias)
+                    .onChange(of: variosDias) { _, activo in
+                        if activo && diasElegidos.isEmpty { diasElegidos = [diaActivo] }
+                    }
+            }
+            if enVariosDias {
+                SelectorVariosDias(escapada: escapada, seleccion: $diasElegidos)
+                Text(textoVariosDias)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Toggle("Ocupa todo el día", isOn: $todoElDia)
+                if !todoElDia {
+                    Toggle("Hora fija", isOn: $conHora)
+                    if conHora {
+                        DatePicker("Hora", selection: $hora, displayedComponents: .hourAndMinute)
+                    }
                 }
             }
 
@@ -91,13 +108,13 @@ struct PlanSecciones: View {
             Button {
                 anadir()
             } label: {
-                Label("Añadir al día \(diaActivo)", systemImage: "plus.circle.fill")
+                Label(textoBotonAnadir, systemImage: "plus.circle.fill")
             }
-            .disabled(nombre.recortado.isEmpty)
+            .disabled(nombre.recortado.isEmpty || (enVariosDias && diasElegidos.isEmpty))
         } header: {
-            Text(escapada.totalDias > 1 ? "Añadir al día \(diaActivo)" : "Añadir un plan")
+            Text(textoCabeceraAnadir)
         } footer: {
-            Text("En «Ubicación exacta» escribe el sitio y elige una de las sugerencias del mapa: así sale justo en el mapa del día y «Cómo llegar» te lleva a la puerta. Si no la pones, la app lo busca sola por el nombre. «Ocupa todo el día» es para planes como un parque de atracciones o una excursión: se queda fijo arriba del día. «Si llueve» sirve para proponeros un plan B cuando el día venga con lluvia.")
+            Text("En «Ubicación exacta» escribe el sitio y elige una de las sugerencias del mapa: así sale justo en el mapa del día y «Cómo llegar» te lleva a la puerta. Si no la pones, la app lo busca sola por el nombre. «Ocupa todo el día» es para planes como un parque de atracciones o una excursión: se queda fijo arriba del día. «Varios días» pone el mismo plan en cada día que marques (por ejemplo, 3 días en Mérida), como «todo el día». «Si llueve» sirve para proponeros un plan B cuando el día venga con lluvia.")
         }
 
         Section {
@@ -324,13 +341,79 @@ struct PlanSecciones: View {
         }
         .swipeActions(edge: .trailing) {
             if let actividadId = evento.actividadId {
-                Button(role: .destructive) {
-                    almacen.borrar(id: actividadId, de: .actividades)
-                } label: {
-                    Label("Borrar", systemImage: "trash")
+                if let a = actividad(evento), PlanVariosDias.copias(de: a, almacen: almacen).count > 1 {
+                    // Plan de varios días: se pregunta si solo de este día o de todos.
+                    Button {
+                        borrandoGrupo = a
+                    } label: {
+                        Label("Borrar", systemImage: "trash")
+                    }
+                    .tint(.red)
+                } else {
+                    Button(role: .destructive) {
+                        almacen.borrar(id: actividadId, de: .actividades)
+                    } label: {
+                        Label("Borrar", systemImage: "trash")
+                    }
                 }
             }
         }
+        // Borrar un plan de varios días: solo de este día o de todos.
+        // Va en la propia fila (la que se ha deslizado, que está a la vista).
+        .confirmationDialog(
+            "¿Borrar «\(evento.titulo)»?",
+            isPresented: Binding(
+                get: { borrandoGrupo != nil && borrandoGrupo?.id == evento.actividadId },
+                set: { if !$0 { borrandoGrupo = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: borrandoGrupo
+        ) { a in
+            let total = PlanVariosDias.copias(de: a, almacen: almacen).count
+            Button("Solo del día \(a.dia)", role: .destructive) {
+                almacen.borrar(id: a.id, de: .actividades)
+            }
+            Button("De los \(total) días", role: .destructive) {
+                PlanVariosDias.borrarTodos(a, almacen: almacen)
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { a in
+            Text("Este plan está en varios días del viaje (\(textoDiasGrupo(a))).")
+        }
+    }
+
+    // MARK: Varios días
+
+    /// El plan nuevo va en varios días (solo si el viaje tiene más de uno).
+    private var enVariosDias: Bool {
+        variosDias && escapada.totalDias > 1
+    }
+
+    private var textoVariosDias: String {
+        let dias = diasElegidos.sorted()
+        guard let primero = dias.first else { return "Marca los días en los que lo vais a hacer." }
+        if let texto = PlanVariosDias.textoDias(dias) {
+            return "\(texto): se añade en cada uno como «todo el día»."
+        }
+        return "Día \(primero): se añade como «todo el día». Marca también los demás días."
+    }
+
+    private var textoCabeceraAnadir: String {
+        guard escapada.totalDias > 1 else { return "Añadir un plan" }
+        return enVariosDias ? "Añadir en varios días" : "Añadir al día \(diaActivo)"
+    }
+
+    private var textoBotonAnadir: String {
+        guard enVariosDias else { return "Añadir al día \(diaActivo)" }
+        let dias = diasElegidos.sorted()
+        if dias.count == 1, let unico = dias.first { return "Añadir al día \(unico)" }
+        return "Añadir a \(dias.count) días"
+    }
+
+    /// "días 3 a 5" de un plan de varios días.
+    private func textoDiasGrupo(_ a: Actividad) -> String {
+        let dias = PlanVariosDias.copias(de: a, almacen: almacen).map { $0.dia }
+        return PlanVariosDias.textoDias(dias)?.lowercased() ?? "día \(a.dia)"
     }
 
     // MARK: Lógica
@@ -353,7 +436,16 @@ struct PlanSecciones: View {
             actividad.ubicacionBuscada = true
             actividad.direccion = lugar.direccion
         }
-        almacen.guardar(actividad, en: .actividades)
+        if enVariosDias {
+            // El mismo plan en cada día marcado, como «todo el día».
+            let dias = diasElegidos.filter { (1...escapada.totalDias).contains($0) }
+            guard !dias.isEmpty else { return }
+            PlanVariosDias.guardar(actividad, enDias: Array(dias), almacen: almacen)
+            variosDias = false
+            diasElegidos = []
+        } else {
+            almacen.guardar(actividad, en: .actividades)
+        }
         nombre = ""
         url = ""
         conHora = false

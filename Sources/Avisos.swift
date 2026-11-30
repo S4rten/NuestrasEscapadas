@@ -179,6 +179,17 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                         cuerpo: "Hay que dejar \(nombreAloj) a las \(h.salida.formatted(date: .omitted, time: .shortened))."
                     ))
                 }
+                // Entradas y tours con hora (museos, free tours…): 1 h antes.
+                for en in almacen.entradasDe(e.id) where en.conFecha && en.conHora {
+                    let hora = en.fecha.formatted(date: .omitted, time: .shortened)
+                    let donde = en.direccion.isEmpty ? "" : " · \(en.direccion)"
+                    avisos.append(Aviso(
+                        id: "ticket-\(en.id)",
+                        fecha: en.fecha.addingTimeInterval(-3600),
+                        titulo: "\(en.tipoEntrada.emoji) \(en.nombreVisible) en 1 h",
+                        cuerpo: "\(en.tipoEntrada.esTour ? "Quedada" : "Entrada") a las \(hora)\(donde)."
+                    ))
+                }
             }
 
             if activo(ClaveAviso.planes) {
@@ -253,6 +264,7 @@ extension Almacen {
         for v in vuelos { partes.append("v\(v.id)\(v.fechaHoraSalida.timeIntervalSince1970)\(v.terminalPuerta)") }
         for t in trenes { partes.append("t\(t.id)\(t.fechaHoraSalida.timeIntervalSince1970)") }
         for h in alojamientos { partes.append("h\(h.id)\(h.entrada.timeIntervalSince1970)\(h.salida.timeIntervalSince1970)") }
+        for en in entradas { partes.append("n\(en.id)\(en.fecha.timeIntervalSince1970)\(en.conFecha)\(en.conHora)\(en.nombre)") }
         for a in actividades {
             partes.append("a\(a.id)\(a.hora?.timeIntervalSince1970 ?? 0)\(a.todoElDia)\(a.completada)\(a.dia)")
         }
@@ -291,7 +303,7 @@ struct SeccionAjustesAvisos: View {
                     }
                 }
                 Toggle("⏳ Cuenta atrás (7 días y 1 día antes)", isOn: $cuentaAtras)
-                Toggle("✈️ Vuelos, trenes y check-in", isOn: $reservas)
+                Toggle("✈️ Vuelos, trenes, check-in y entradas", isOn: $reservas)
                 Toggle("📍 Planes del día", isOn: $planes)
                 Toggle("🧳 Maleta pendiente", isOn: $maleta)
                 Toggle("💝 Fechas especiales", isOn: $fechas)

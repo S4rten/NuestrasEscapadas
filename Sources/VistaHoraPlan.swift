@@ -24,6 +24,9 @@ struct FormularioHoraPlan: View {
     private let ubicacionOriginal: LugarElegido?
     @State private var ubicacionTexto: String
     @State private var ubicacionElegida: LugarElegido?
+    // Varios días: cambios en los días de este plan (las copias se crean o se borran al guardar).
+    @State private var diasAnadidos: Set<Int> = []
+    @State private var diasQuitados: Set<Int> = []
 
     init(actividad: Actividad, escapada: Escapada) {
         self.actividad = actividad
@@ -85,12 +88,25 @@ struct FormularioHoraPlan: View {
                     Text("¿Cuándo?")
                 }
 
+                // El mismo plan en otros días (ej: 3 días en Mérida), como «todo el día».
+                if escapada.totalDias > 1 {
+                    Section {
+                        SelectorVariosDias(escapada: escapada, seleccion: seleccionDias, diaFijo: dia)
+                    } header: {
+                        Text("Varios días")
+                    } footer: {
+                        Text(textoPieVariosDias)
+                    }
+                }
+
                 Section {
                     CampoUbicacionPlan(texto: $ubicacionTexto, elegida: $ubicacionElegida, escapada: escapada)
                 } header: {
                     Text("Ubicación exacta")
                 } footer: {
-                    Text("Escribe el sitio y elige una de las sugerencias del mapa. Tocando el mapa afinas el punto exacto.")
+                    Text(diasMarcados.subtracting([dia]).isEmpty
+                         ? "Escribe el sitio y elige una de las sugerencias del mapa. Tocando el mapa afinas el punto exacto."
+                         : "Escribe el sitio y elige una de las sugerencias del mapa. La ubicación se cambia en todos los días de este plan.")
                 }
 
                 let otros = otrosPlanes
@@ -183,6 +199,7 @@ struct FormularioHoraPlan: View {
             campos["todoElDia"] = false
             campos["hora"] = NSNull()
         }
+        aplicarVariosDias(&campos)
         almacen.actualizar(actividad.id, en: .actividades, campos: campos)
         dismiss()
     }
@@ -192,7 +209,79 @@ struct FormularioHoraPlan: View {
         campos["hora"] = NSNull()
         campos["todoElDia"] = false
         if dia != actividad.dia { campos["dia"] = dia }
+        aplicarVariosDias(&campos)
         almacen.actualizar(actividad.id, en: .actividades, campos: campos)
         dismiss()
+    }
+
+    // MARK: Varios días
+
+    /// Días en los que están ahora las demás copias de este plan.
+    private var diasDeOtrasCopias: Set<Int> {
+        Set(PlanVariosDias.copias(de: actividad, almacen: almacen).filter { $0.id != actividad.id }.map { $0.dia })
+    }
+
+    /// Días marcados para las demás copias (con los cambios aún sin guardar).
+    private var diasMarcados: Set<Int> {
+        diasDeOtrasCopias.union(diasAnadidos).subtracting(diasQuitados)
+    }
+
+    private var seleccionDias: Binding<Set<Int>> {
+        Binding(
+            get: { diasMarcados },
+            set: { nuevos in
+                let base = diasDeOtrasCopias
+                diasAnadidos = nuevos.subtracting(base)
+                diasQuitados = base.subtracting(nuevos)
+            }
+        )
+    }
+
+    private var textoPieVariosDias: String {
+        if let texto = PlanVariosDias.textoDias(Array(diasMarcados.union([dia]))) {
+            return "\(texto). Los días que añadas llevan este plan como «todo el día»; si desmarcas uno, se quita de ese día."
+        }
+        return "Marca otros días para poner este plan también en ellos (por ejemplo, si pasáis 3 días en Mérida). Se añade como «todo el día»."
+    }
+
+    /// Crea las copias de los días añadidos, borra las de los días quitados y, si cambió
+    /// la ubicación, la cambia también en las demás copias.
+    private func aplicarVariosDias(_ campos: inout [String: Any]) {
+        let otras = PlanVariosDias.copias(de: actividad, almacen: almacen).filter { $0.id != actividad.id }
+        let deseados = diasMarcados.subtracting([dia])
+        let existentes = Set(otras.map { $0.dia })
+        let nuevos = deseados.subtracting(existentes).filter { (1...escapada.totalDias).contains($0) }
+
+        // La ubicación nueva va a todos los días del plan.
+        let ubicacion = camposUbicacion()
+        for c in otras {
+            if deseados.contains(c.dia) {
+                if !ubicacion.isEmpty { almacen.actualizar(c.id, en: .actividades, campos: ubicacion) }
+            } else {
+                almacen.borrar(id: c.id, de: .actividades)
+            }
+        }
+
+        guard !nuevos.isEmpty else { return }
+        var grupo = actividad.grupoDias
+        if grupo.isEmpty {
+            grupo = nuevoId()
+            campos["grupoDias"] = grupo
+        }
+        var base = actividad
+        if let l = ubicacionElegida {
+            base.latitud = l.latitud
+            base.longitud = l.longitud
+            base.direccion = l.direccion
+            base.ubicacionBuscada = true
+        } else if ubicacionOriginal != nil {
+            base.latitud = nil
+            base.longitud = nil
+            base.direccion = ""
+            base.ubicacionBuscada = true
+        }
+        for d in nuevos.sorted() {
+            almacen.guardar(PlanVariosDias.copia(de: base, dia: d, grupo: grupo), en: .actividades, anotar: false)
+        }
     }
 }

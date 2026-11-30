@@ -75,6 +75,7 @@ enum Coleccion: String, CaseIterable {
     case deseos
     case accesos, novedades, billetes, billetesDatos
     case opciones, huchas, aportaciones
+    case entradas                           // entradas a museos, parques, tours… (Reservas)
 }
 
 struct Miembro: Identifiable, Hashable {
@@ -353,6 +354,96 @@ extension Alojamiento {
     }
 }
 
+// ============================================================================
+// ENTRADAS Y TOURS: museos, parques, espectáculos, free tours, tours de pago…
+// Es una reserva más: su precio va a Gastos como el de los vuelos.
+// ============================================================================
+
+enum TipoEntrada: String, CaseIterable, Identifiable {
+    case museo, monumento, parque, espectaculo, freeTour, tour, excursion, otro
+
+    var id: String { rawValue }
+
+    var emoji: String {
+        switch self {
+        case .museo: return "🖼️"
+        case .monumento: return "🏛️"
+        case .parque: return "🎢"
+        case .espectaculo: return "🎭"
+        case .freeTour: return "🚶"
+        case .tour: return "🧭"
+        case .excursion: return "🚌"
+        case .otro: return "🎟️"
+        }
+    }
+
+    var nombre: String {
+        switch self {
+        case .museo: return "Museo"
+        case .monumento: return "Monumento"
+        case .parque: return "Parque o zoo"
+        case .espectaculo: return "Espectáculo o evento"
+        case .freeTour: return "Free tour"
+        case .tour: return "Tour de pago"
+        case .excursion: return "Excursión"
+        case .otro: return "Otra entrada"
+        }
+    }
+
+    /// Tours y excursiones: tienen punto de encuentro y hora de quedada.
+    var esTour: Bool { self == .freeTour || self == .tour || self == .excursion }
+}
+
+struct Entrada: Identifiable, Codable {
+    var id: String = nuevoId()
+    var escapadaId: String = ""
+    var tipo: String = TipoEntrada.museo.rawValue
+    var nombre: String = ""
+    var fecha: Date = Date()                // día de la visita (y hora, si `conHora`)
+    var conFecha: Bool = true               // false = fecha abierta (sirve cualquier día)
+    var conHora: Bool = false               // hora de entrada o de quedada del tour
+    var direccion: String = ""              // dirección o punto de encuentro
+    var latitud: Double? = nil              // sitio exacto elegido en el mapa
+    var longitud: Double? = nil
+    var localizador: String = ""
+    var urlReserva: String = ""
+    var notas: String = ""
+    var creadoPorId: String = ""
+    var creadoEn: Date = Date()
+
+    enum CodingKeys: String, CodingKey {
+        case id, escapadaId, tipo, nombre, fecha, conFecha, conHora
+        case direccion, latitud, longitud, localizador, urlReserva, notas
+        case creadoPorId, creadoEn
+    }
+
+    var tipoEntrada: TipoEntrada { TipoEntrada(rawValue: tipo) ?? .otro }
+
+    /// El nombre o, si no tiene, el tipo ("Museo").
+    var nombreVisible: String { nombre.recortado.isEmpty ? tipoEntrada.nombre : nombre }
+}
+
+extension Entrada {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.valor(.id, nuevoId())
+        escapadaId = c.valor(.escapadaId, "")
+        tipo = c.valor(.tipo, TipoEntrada.otro.rawValue)
+        nombre = c.valor(.nombre, "")
+        fecha = c.valor(.fecha, Date())
+        conFecha = c.valor(.conFecha, true)
+        conHora = c.valor(.conHora, false)
+        direccion = c.valor(.direccion, "")
+        latitud = try? c.decodeIfPresent(Double.self, forKey: .latitud)
+        longitud = try? c.decodeIfPresent(Double.self, forKey: .longitud)
+        localizador = c.valor(.localizador, "")
+        urlReserva = c.valor(.urlReserva, "")
+        notas = c.valor(.notas, "")
+        creadoPorId = c.valor(.creadoPorId, "")
+        creadoEn = c.valor(.creadoEn, Date())
+    }
+}
+
 struct Gasto: Identifiable, Codable {
     var id: String = nuevoId()
     var escapadaId: String = ""
@@ -366,12 +457,14 @@ struct Gasto: Identifiable, Codable {
     var fecha: Date = Date()
     var porcentajePagador: Double = 50      // parte del gasto que corresponde a quien pagó (0–100)
     var reservaId: String = ""              // vuelo, tren o alojamiento del que es el precio ("" = gasto normal)
+    var unidades: Int = 1                   // reservas: para cuántas personas es (el importe es el total)
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, concepto, importe, importeOriginal, codigoDivisa, tasaAEuros
         case pagadoPorId, categoria, fecha
         case porcentajePagador
         case reservaId
+        case unidades
     }
 
     /// Es el precio de una reserva (se edita también desde Reservas).
@@ -399,6 +492,7 @@ extension Gasto {
         fecha = c.valor(.fecha, Date())
         porcentajePagador = c.valor(.porcentajePagador, 50.0)
         reservaId = c.valor(.reservaId, "")
+        unidades = max(1, c.valor(.unidades, 1))
     }
 }
 
@@ -466,6 +560,7 @@ struct Actividad: Identifiable, Codable {
     var estrellas: Int = 0                  // valoración al volver (0 = sin valorar)
     var repetiriamos: Bool = false
     var direccion: String = ""              // dirección del sitio elegido en el mapa ("" = sin elegir)
+    var grupoDias: String = ""              // mismo valor en las copias de un plan de varios días ("" = un día)
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, dia, nombreSitio, urlSitio, hora, completada, creadaEn
@@ -473,6 +568,7 @@ struct Actividad: Identifiable, Codable {
         case latitud, longitud, ubicacionBuscada
         case ambiente, estrellas, repetiriamos
         case direccion
+        case grupoDias
     }
 }
 
@@ -495,6 +591,7 @@ extension Actividad {
         estrellas = c.valor(.estrellas, 0)
         repetiriamos = c.valor(.repetiriamos, false)
         direccion = c.valor(.direccion, "")
+        grupoDias = c.valor(.grupoDias, "")
     }
 }
 

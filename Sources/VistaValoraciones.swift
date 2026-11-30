@@ -12,7 +12,8 @@ struct SeccionValorarPlanes: View {
     let escapada: Escapada
 
     var body: some View {
-        let planes = almacen.actividadesDe(escapada.id).sorted { a, b in
+        // Un plan de varios días (ej: 3 días en Mérida) se valora una sola vez.
+        let planes = PlanVariosDias.sinRepetir(almacen.actividadesDe(escapada.id)).sorted { a, b in
             a.dia != b.dia ? a.dia < b.dia : (a.hora ?? a.creadaEn) < (b.hora ?? b.creadaEn)
         }
         let alojamientos = almacen.alojamientosDe(escapada.id)
@@ -37,7 +38,7 @@ struct SeccionValorarPlanes: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel(a.repetiriamos ? "Repetiríamos" : "Marcar que repetiríamos")
 
-                        FilaEstrellas(titulo: "\(a.nombreSitio) · día \(a.dia)", puntuacion: a.estrellas) {
+                        FilaEstrellas(titulo: "\(a.nombreSitio) · \(textoDias(a))", puntuacion: a.estrellas) {
                             almacen.actualizar(a.id, en: .actividades, campos: ["estrellas": $0])
                         }
                     }
@@ -52,6 +53,12 @@ struct SeccionValorarPlanes: View {
                 SeccionGuiaAmigos(escapada: escapada)
             }
         }
+    }
+
+    /// "día 2" o, si el plan es de varios días, "días 3 a 5".
+    private func textoDias(_ a: Actividad) -> String {
+        let dias = PlanVariosDias.copias(de: a, almacen: almacen).map { $0.dia }
+        return PlanVariosDias.textoDias(dias)?.lowercased() ?? "día \(a.dia)"
     }
 }
 

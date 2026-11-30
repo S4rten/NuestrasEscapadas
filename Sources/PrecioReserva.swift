@@ -1,7 +1,9 @@
 import SwiftUI
 
 // ============================================================================
-// PRECIO DE LAS RESERVAS (vuelos, trenes y alojamientos)
+// PRECIO DE LAS RESERVAS (vuelos, trenes, alojamientos y entradas)
+// Se escribe el precio de 1 persona y cuántas personas son: en Gastos va el
+// total (precio × personas) y en Reservas se ve siempre lo de 1 persona.
 // El precio se guarda como un gasto normal enlazado a la reserva (mismo ID de
 // siempre: "reserva-<id de la reserva>"). Así sale en Gastos, cuenta para el
 // presupuesto y para las cuentas entre vosotros sin duplicar nada.
@@ -9,18 +11,24 @@ import SwiftUI
 // ============================================================================
 
 struct DatosPrecio: Equatable {
-    var importeTexto: String = ""
+    var importeTexto: String = ""           // precio de 1 persona
     var divisa: String = "EUR"
     var tasaTexto: String = "1"
     var pagadoPorId: String = ""
     var porcentajePagador: Double = 50
     var modo: ModoReparto = .aMedias
     var cargado = false                     // ya se leyó el gasto enlazado
+    var personas: Int = 1                   // cuántas personas: en Gastos va el total de todas
+    var textoCargado: String = ""           // el precio tal cual se leyó (para no redondear si no se toca)
 
     var importe: Double { DatosPrecio.numero(importeTexto) ?? 0 }
     var tasa: Double { divisa == "EUR" ? 1 : (DatosPrecio.numero(tasaTexto) ?? 0) }
     var importeEuros: Double { importe * tasa }
     var tienePrecio: Bool { importe > 0 }
+    var numeroPersonas: Int { max(1, personas) }
+    /// Lo de todas las personas, en la moneda pagada y en euros (es lo que va a Gastos).
+    var totalOriginal: Double { importe * Double(numeroPersonas) }
+    var totalEuros: Double { importeEuros * Double(numeroPersonas) }
 
     /// Sin precio vale; con precio en otra moneda hace falta la tasa.
     var valido: Bool {
@@ -63,7 +71,11 @@ enum GastoDeReserva {
         var d = DatosPrecio()
         d.cargado = true
         if let g = gasto(de: reservaId, almacen: almacen) {
-            d.importeTexto = DatosPrecio.texto(g.importeOriginal)
+            // En el gasto está el total: aquí se enseña lo de 1 persona.
+            let personas = max(1, g.unidades)
+            d.personas = personas
+            d.importeTexto = DatosPrecio.texto(g.importeOriginal / Double(personas))
+            d.textoCargado = d.importeTexto
             d.divisa = g.codigoDivisa
             d.tasaTexto = textoTasa(g.tasaAEuros)
             d.pagadoPorId = g.pagadoPorId
@@ -93,10 +105,18 @@ enum GastoDeReserva {
         g.escapadaId = escapadaId
         g.reservaId = reservaId
         g.concepto = concepto
-        g.importeOriginal = datos.importe
+        // Precio de 1 persona × personas. Si no se tocó ni el precio ni las personas, se deja el
+        // total exacto que había (por ejemplo, uno cambiado en Gastos que no se reparte justo).
+        let sinTocar = existente != nil
+            && datos.importeTexto == datos.textoCargado
+            && datos.numeroPersonas == max(1, g.unidades)
+            && datos.divisa == g.codigoDivisa
+        let total = sinTocar ? g.importeOriginal : datos.totalOriginal
+        g.importeOriginal = total
+        g.unidades = datos.numeroPersonas
         g.codigoDivisa = datos.divisa
         g.tasaAEuros = datos.tasa
-        g.importe = datos.importeEuros
+        g.importe = total * datos.tasa
         g.pagadoPorId = datos.pagadoPorId.isEmpty ? miId : datos.pagadoPorId
         g.porcentajePagador = min(max(datos.porcentajePagador, 0), 100)
         g.categoria = categoria.rawValue
@@ -150,7 +170,7 @@ struct SeccionPrecioReserva: View {
     var body: some View {
         Section {
             HStack {
-                TextField("Precio total (opcional)", text: $datos.importeTexto)
+                TextField("Precio por persona (opcional)", text: $datos.importeTexto)
                     .keyboardType(.decimalPad)
                 Picker("Moneda", selection: divisaElegida) {
                     ForEach(divisasSugeridas, id: \.self) { codigo in
@@ -162,6 +182,9 @@ struct SeccionPrecioReserva: View {
                 .fixedSize()
             }
 
+            // Cuántas personas: en Reservas se ve lo de 1 persona; en Gastos, el total.
+            Stepper(textoPersonas, value: $datos.personas, in: 1...30)
+
             if datos.divisa != "EUR" {
                 HStack {
                     Text("1 \(datos.divisa) =")
@@ -172,13 +195,26 @@ struct SeccionPrecioReserva: View {
                 }
                 if datos.importe > 0 && datos.tasa > 0 {
                     HStack {
-                        Text("Equivale a")
+                        Text(datos.numeroPersonas > 1 ? "1 persona equivale a" : "Equivale a")
                             .foregroundStyle(.secondary)
                         Spacer()
                         Text(datos.importeEuros.formatoDivisa())
                             .font(.subheadline.bold().monospacedDigit())
                             .foregroundStyle(Color.accentColor)
                     }
+                }
+            }
+
+            // Lo que se apunta en Gastos (precio × personas).
+            if datos.tienePrecio && datos.numeroPersonas > 1 && datos.tasa > 0 {
+                HStack {
+                    Text("Total en Gastos")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(textoTotal)
+                        .font(.subheadline.bold().monospacedDigit())
+                        .foregroundStyle(Color.accentColor)
+                        .multilineTextAlignment(.trailing)
                 }
             }
 
@@ -210,9 +246,22 @@ struct SeccionPrecioReserva: View {
             Text("Precio")
         } footer: {
             Text(datos.tienePrecio
-                 ? "Se apunta como gasto del viaje: sale en Gastos, cuenta para el presupuesto y para las cuentas entre vosotros. Si lo borras aquí, se quita también de Gastos."
-                 : "Opcional. Si pones lo que costó, se apunta solo en Gastos y en el presupuesto, con quién lo pagó.")
+                 ? "Se apunta como gasto del viaje: sale en Gastos, cuenta para el presupuesto y para las cuentas entre vosotros. En Reservas se ve el precio de 1 persona y en Gastos, el de todas. Si lo borras aquí, se quita también de Gastos."
+                 : "Opcional. Pon el precio de 1 persona y cuántas sois: en Gastos y en el presupuesto se apunta el total, con quién lo pagó.")
         }
+    }
+
+    /// "1 persona", "2 personas"…
+    private var textoPersonas: String {
+        datos.numeroPersonas == 1 ? "1 persona" : "\(datos.numeroPersonas) personas"
+    }
+
+    /// "2 × 120,00 € = 240,00 €" (o el total en la otra moneda y en euros).
+    private var textoTotal: String {
+        if datos.divisa == "EUR" {
+            return "\(datos.numeroPersonas) × \(datos.importe.formatoDivisa()) = \(datos.totalEuros.formatoDivisa())"
+        }
+        return "\(datos.totalOriginal.formatoDivisa(datos.divisa)) ≈ \(datos.totalEuros.formatoDivisa())"
     }
 
     // MARK: Enlaces con lógica
@@ -283,6 +332,7 @@ struct SeccionPrecioReserva: View {
 }
 
 /// Línea de las tarjetas de Reservas: "💶 240,00 € · pagó Eric · a medias".
+/// Siempre con el precio de 1 persona ("💶 120,00 € por persona · 2 personas").
 struct FilaPrecioReserva: View {
     @EnvironmentObject var almacen: Almacen
     @EnvironmentObject var sesion: Sesion
@@ -290,22 +340,36 @@ struct FilaPrecioReserva: View {
 
     var body: some View {
         if let g = GastoDeReserva.gasto(de: reservaId, almacen: almacen) {
-            HStack(spacing: 6) {
-                Text("💶 \(textoImporte(g))")
-                    .font(.caption.bold().monospacedDigit())
-                Text("· pagó \(nombre(g.pagadoPorId))\(textoReparto(g))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
+            if g.unidades > 1 {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("💶 \(textoImporte(g)) por persona · \(g.unidades) personas")
+                        .font(.caption.bold().monospacedDigit())
+                    Text("Pagó \(nombre(g.pagadoPorId))\(textoReparto(g))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 6) {
+                    Text("💶 \(textoImporte(g))")
+                        .font(.caption.bold().monospacedDigit())
+                    Text("· pagó \(nombre(g.pagadoPorId))\(textoReparto(g))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
 
+    /// Lo de 1 persona (en el gasto está el total de todas).
     private func textoImporte(_ g: Gasto) -> String {
-        g.codigoDivisa == "EUR"
-            ? g.importe.formatoDivisa()
-            : "\(g.importeOriginal.formatoDivisa(g.codigoDivisa)) (≈ \(g.importe.formatoDivisa()))"
+        let personas = Double(max(1, g.unidades))
+        return g.codigoDivisa == "EUR"
+            ? (g.importe / personas).formatoDivisa()
+            : "\((g.importeOriginal / personas).formatoDivisa(g.codigoDivisa)) (≈ \((g.importe / personas).formatoDivisa()))"
     }
 
     private func nombre(_ id: String) -> String {
