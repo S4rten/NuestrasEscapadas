@@ -57,6 +57,7 @@ final class Almacen {
     private(set) var huchas: [Hucha] = []
     private(set) var aportaciones: [Aportacion] = []
     private(set) var entradas: [Entrada] = []
+    private(set) var regalos: [Regalo] = []
     /// Imágenes de billetes ya descargadas, por ID. Solo se bajan cuando se ven.
     private(set) var billetesDescargados: [String: Data] = [:]
     /// true si el espacio no admite iPhones nuevos (se cambia en Ajustes).
@@ -342,6 +343,7 @@ final class Almacen {
         escuchar(.huchas, en: base, destino: \Almacen.huchas)
         escuchar(.aportaciones, en: base, destino: \Almacen.aportaciones)
         escuchar(.entradas, en: base, destino: \Almacen.entradas)
+        escuchar(.regalos, en: base, destino: \Almacen.regalos)
         escucharMiembros(en: base)
 
         // Desde ya se vigila que la nube conteste de verdad (no solo la copia del iPhone).
@@ -372,6 +374,7 @@ final class Almacen {
         huchas = []
         aportaciones = []
         entradas = []
+        regalos = []
         billetesDescargados = [:]
         billetesEnDescarga = []
         espacioCerrado = false
@@ -748,6 +751,7 @@ final class Almacen {
         }
         for o in opciones where o.escapadaId == escapada.id { lote.deleteDocument(referencia(.opciones, o.id)) }
         for en in entradas where en.escapadaId == escapada.id { lote.deleteDocument(referencia(.entradas, en.id)) }
+        for r in regalos where r.escapadaId == escapada.id { lote.deleteDocument(referencia(.regalos, r.id)) }
         lote.deleteDocument(referencia(.escapadas, escapada.id))
         lote.commit { [weak self] error in
             if let error = error {
@@ -951,6 +955,7 @@ final class Almacen {
         case .huchas: return huchas.contains { $0.id == id }
         case .aportaciones: return aportaciones.contains { $0.id == id }
         case .entradas: return entradas.contains { $0.id == id }
+        case .regalos: return regalos.contains { $0.id == id }
         case .fotos, .billetesDatos: return false
         }
     }
@@ -976,6 +981,8 @@ final class Almacen {
             return ("📍", "añadió un plan: \(a.nombreSitio)", a.escapadaId)
         case let i as Idea:
             return ("💡", "propuso una idea: \(i.texto)", i.escapadaId)
+        case let r as Regalo:
+            return ("🎁", "apuntó \(r.esEncargo ? "un encargo" : "un regalo") para \(r.paraQuien)", r.escapadaId)
         case let r as Reto:
             return ("📸", "añadió un reto: \(r.texto)", r.escapadaId)
         case let p as PagoPareja:

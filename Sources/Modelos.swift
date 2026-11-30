@@ -76,6 +76,7 @@ enum Coleccion: String, CaseIterable {
     case accesos, novedades, billetes, billetesDatos
     case opciones, huchas, aportaciones
     case entradas                           // entradas a museos, parques, tours… (Reservas)
+    case regalos                            // regalos y encargos para la familia (Lista, Regalos.swift)
 }
 
 struct Miembro: Identifiable, Hashable {
@@ -444,6 +445,56 @@ extension Entrada {
     }
 }
 
+// ============================================================================
+// REGALOS Y ENCARGOS (pestaña Lista, Regalos.swift): qué traer y para quién.
+// Los encargos que os van a pagar recuerdan cuánto os deben.
+// ============================================================================
+
+struct Regalo: Identifiable, Codable {
+    var id: String = nuevoId()
+    var escapadaId: String = ""
+    var paraQuien: String = ""              // "Mamá", "Laura", "Los del trabajo"…
+    var que: String = ""                    // "Imán", "Turrón"… ("" = aún sin decidir)
+    var esEncargo: Bool = false             // os lo han pedido
+    var loPagan: Bool = false               // encargo que esa persona os devolverá
+    var pagado: Bool = false                // ya os lo ha devuelto
+    var presupuesto: Double = 0             // en euros; 0 = sin límite
+    var precio: Double = 0                  // lo que costó, en euros (0 = sin apuntar)
+    var comprado: Bool = false
+    var compradoPorId: String = ""
+    var notas: String = ""
+    var creadoPorId: String = ""
+    var creadoEn: Date = Date()
+
+    enum CodingKeys: String, CodingKey {
+        case id, escapadaId, paraQuien, que, esEncargo, loPagan, pagado
+        case presupuesto, precio, comprado, compradoPorId, notas, creadoPorId, creadoEn
+    }
+
+    /// Encargo comprado que aún os tienen que pagar.
+    var pendienteDeCobro: Bool { esEncargo && loPagan && comprado && !pagado }
+}
+
+extension Regalo {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.valor(.id, nuevoId())
+        escapadaId = c.valor(.escapadaId, "")
+        paraQuien = c.valor(.paraQuien, "")
+        que = c.valor(.que, "")
+        esEncargo = c.valor(.esEncargo, false)
+        loPagan = c.valor(.loPagan, false)
+        pagado = c.valor(.pagado, false)
+        presupuesto = c.valor(.presupuesto, 0.0)
+        precio = c.valor(.precio, 0.0)
+        comprado = c.valor(.comprado, false)
+        compradoPorId = c.valor(.compradoPorId, "")
+        notas = c.valor(.notas, "")
+        creadoPorId = c.valor(.creadoPorId, "")
+        creadoEn = c.valor(.creadoEn, Date())
+    }
+}
+
 struct Gasto: Identifiable, Codable {
     var id: String = nuevoId()
     var escapadaId: String = ""
@@ -602,10 +653,19 @@ struct Idea: Identifiable, Codable {
     var autorId: String = ""
     var creadaEn: Date = Date()
     var votos: [String: Int] = [:]          // ID del miembro -> 1 o -1
+    // Ideas sacadas de un enlace de TikTok, Instagram, Google Maps… (IdeasDesdeEnlace.swift)
+    // o de «¿Y ahora qué?» (YAhoraQue.swift). Las escritas a mano los dejan vacíos.
+    var enlace: String = ""                 // el enlace original (para volver a ver el vídeo)
+    var fuente: String = ""                 // "TikTok", "Instagram", "Google Maps"…
+    var latitud: Double? = nil              // el sitio, si se encontró en el mapa
+    var longitud: Double? = nil
+    var direccion: String = ""
+    var miniatura: String = ""              // portada pequeña del vídeo o la foto (JPEG en base64, pocos KB)
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, texto, autorId, creadaEn
         case votos
+        case enlace, fuente, latitud, longitud, direccion, miniatura
     }
 }
 
@@ -618,6 +678,12 @@ extension Idea {
         autorId = c.valor(.autorId, "")
         creadaEn = c.valor(.creadaEn, Date())
         votos = c.valor(.votos, [String: Int]())
+        enlace = c.valor(.enlace, "")
+        fuente = c.valor(.fuente, "")
+        latitud = try? c.decodeIfPresent(Double.self, forKey: .latitud)
+        longitud = try? c.decodeIfPresent(Double.self, forKey: .longitud)
+        direccion = c.valor(.direccion, "")
+        miniatura = c.valor(.miniatura, "")
     }
 }
 

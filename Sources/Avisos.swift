@@ -17,6 +17,7 @@ enum ClaveAviso {
     static let planes = "avisos_planes"
     static let fechas = "avisos_fechas"
     static let maleta = "avisos_maleta"
+    static let regalos = "avisos_regalos"
 }
 
 @MainActor
@@ -192,6 +193,23 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                 }
             }
 
+            // Regalos y encargos (Regalos.swift): el penúltimo día a las 18:00 (o el único día
+            // a las 10:00), si queda alguno sin comprar.
+            if activo(ClaveAviso.regalos) {
+                let faltan = almacen.regalosDe(e.id).filter { !$0.comprado }
+                if !faltan.isEmpty {
+                    let cuando = e.totalDias >= 2
+                        ? a(e.fechaParaDia(e.totalDias - 1), hora: 18)
+                        : a(e.fechaParaDia(1), hora: 10)
+                    avisos.append(Aviso(
+                        id: "regalos-\(e.id)",
+                        fecha: cuando,
+                        titulo: "🎁 Quedan regalos por comprar",
+                        cuerpo: "Os \(faltan.count == 1 ? "falta 1 regalo" : "faltan \(faltan.count) regalos"): \(Regalos.textoPersonas(faltan)).\(e.totalDias >= 2 ? " Mañana es el último día." : "")"
+                    ))
+                }
+            }
+
             if activo(ClaveAviso.planes) {
                 for act in almacen.actividadesDe(e.id) where !act.completada {
                     if act.todoElDia {
@@ -299,6 +317,7 @@ extension Almacen {
         }
         for f in fechasEspeciales { h.combine("f"); h.combine(f.id); h.combine(f.fecha); h.combine(f.titulo) }
         h.combine(checklist.filter { !$0.completado }.count)
+        for r in regalos { h.combine("r"); h.combine(r.id); h.combine(r.comprado); h.combine(r.paraQuien) }
         return h.finalize()
     }
 }
@@ -315,6 +334,7 @@ struct SeccionAjustesAvisos: View {
     @AppStorage(ClaveAviso.planes) private var planes = true
     @AppStorage(ClaveAviso.fechas) private var fechas = true
     @AppStorage(ClaveAviso.maleta) private var maleta = true
+    @AppStorage(ClaveAviso.regalos) private var regalos = true
 
     var body: some View {
         Section {
@@ -335,6 +355,7 @@ struct SeccionAjustesAvisos: View {
                 Toggle("✈️ Vuelos, trenes, check-in y entradas", isOn: $reservas)
                 Toggle("📍 Planes del día", isOn: $planes)
                 Toggle("🧳 Maleta pendiente", isOn: $maleta)
+                Toggle("🎁 Regalos sin comprar", isOn: $regalos)
                 Toggle("💝 Fechas especiales", isOn: $fechas)
             }
         } header: {
@@ -342,7 +363,7 @@ struct SeccionAjustesAvisos: View {
         } footer: {
             Text("Cada uno elige sus avisos en su iPhone. Nunca destapan el destino de una sorpresa.")
         }
-        .onChange(of: [activados, cuentaAtras, reservas, planes, fechas, maleta]) { _, _ in
+        .onChange(of: [activados, cuentaAtras, reservas, planes, fechas, maleta, regalos]) { _, _ in
             Task { await avisos.reprogramar(almacen: almacen, miId: sesion.miId) }
         }
         .task { await avisos.actualizarPermiso() }

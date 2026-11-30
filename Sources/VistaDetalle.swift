@@ -45,6 +45,10 @@ enum HojaDetalle: Identifiable {
     case horaPlan(Actividad)                // poner o cambiar la hora, el día o la ubicación de un plan
     case opcion(Opcion)                     // editar una opción
     case itinerario                         // itinerario para la familia (ItinerarioFamilia.swift)
+    case ideaEnlace(String)                 // idea desde un enlace pegado (IdeasDesdeEnlace.swift)
+    case regalo(Regalo?)                    // añadir o editar un regalo o encargo (Regalos.swift)
+    case revision                           // revisión del viaje (RevisionViaje.swift)
+    case yAhoraQue                          // ¿Y ahora qué? cerca de donde estáis (YAhoraQue.swift)
 
     var id: String {
         switch self {
@@ -61,6 +65,10 @@ enum HojaDetalle: Identifiable {
         case .horaPlan(let a): return "horaPlan-\(a.id)"
         case .opcion(let o): return "opcion-\(o.id)"
         case .itinerario: return "itinerario"
+        case .ideaEnlace(let texto): return "ideaEnlace-\(texto.hashValue)"
+        case .regalo(let r): return "regalo-\(r?.id ?? "nuevo")"
+        case .revision: return "revision"
+        case .yAhoraQue: return "yAhoraQue"
         }
     }
 }
@@ -107,6 +115,11 @@ struct DetalleEscapadaView: View {
                 cabecera(e, oculto: oculto)
             }
 
+            // Si la revisión del viaje encuentra algo importante (RevisionViaje.swift).
+            if !oculto && !e.yaVivida {
+                TarjetaRevision(escapada: e) { hoja = .revision }
+            }
+
             if oculto {
                 Section {
                     HStack(spacing: 12) {
@@ -140,7 +153,8 @@ struct DetalleEscapadaView: View {
                 case .lista:
                     SeccionFichaPais(escapada: e)
                     SeccionGuiaDestino(escapada: e)
-                    ListaSecciones(escapada: e, mostrarIdeas: true)
+                    ListaSecciones(escapada: e, mostrarIdeas: true, hoja: $hoja)
+                    SeccionRegalos(escapada: e, hoja: $hoja)
                 case .gastos:
                     GastosSecciones(escapada: e, hoja: $hoja)
                 case .retos:
@@ -177,6 +191,18 @@ struct DetalleEscapadaView: View {
                             hoja = .itinerario
                         } label: {
                             Label("Itinerario para la familia", systemImage: "paperplane")
+                        }
+                        // Busca fallos: noches sin hotel, choques de horario… (RevisionViaje.swift)
+                        Button {
+                            hoja = .revision
+                        } label: {
+                            Label("Revisar el viaje", systemImage: "checkmark.seal")
+                        }
+                        // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift)
+                        Button {
+                            hoja = .yAhoraQue
+                        } label: {
+                            Label("¿Y ahora qué? Cerca de aquí", systemImage: "sparkle.magnifyingglass")
                         }
                         Button(role: .destructive) {
                             confirmandoBorrado = true
@@ -320,6 +346,26 @@ struct DetalleEscapadaView: View {
             FormularioOpcion(opcion: o)
         case .itinerario:
             ItinerarioFamiliaView(escapada: e)
+        case .ideaEnlace(let texto):
+            IdeaDesdeEnlaceView(escapada: e, textoPegado: texto)
+        case .regalo(let r):
+            FormularioRegalo(escapada: e, existente: r)
+        case .revision:
+            // Cada aviso puede abrir el formulario que lo arregla.
+            RevisionViajeView(escapada: e) { destino in
+                abrirDespues(destino)
+            }
+        case .yAhoraQue:
+            YAhoraQueView(escapada: e)
+        }
+    }
+
+    /// Cierra la ventana abierta y, cuando ya se ha ido, abre otra (desde la revisión del viaje).
+    private func abrirDespues(_ destino: HojaDetalle) {
+        hoja = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            hoja = destino
         }
     }
 }

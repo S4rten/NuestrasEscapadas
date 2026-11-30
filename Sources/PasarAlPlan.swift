@@ -45,6 +45,10 @@ struct MenuAlPlan: View {
     let texto: String
     /// Enlace aparte (el de una opción), por si el texto no lo lleva.
     var enlaceExtra: String = ""
+    /// Sitio en el mapa (ideas sacadas de un enlace o de «¿Y ahora qué?»): el plan sale ya situado.
+    var latitud: Double? = nil
+    var longitud: Double? = nil
+    var direccion: String = ""
 
     var body: some View {
         let datos = PlanDesdeTexto.nombreYEnlace(texto)
@@ -92,6 +96,13 @@ struct MenuAlPlan: View {
         a.nombreSitio = nombre
         a.urlSitio = enlace.isEmpty ? enlaceExtra.recortado : enlace
         a.hora = nil                        // sin hora fija: ya se la pondréis en el Plan
+        if let lat = latitud, let lon = longitud {
+            // Ya se sabe dónde está: no hace falta buscarlo por el nombre.
+            a.latitud = lat
+            a.longitud = lon
+            a.ubicacionBuscada = true
+            a.direccion = direccion
+        }
         a.creadaEn = Date()
         almacen.guardar(a, en: .actividades)
         UINotificationFeedbackGenerator().notificationOccurred(.success)

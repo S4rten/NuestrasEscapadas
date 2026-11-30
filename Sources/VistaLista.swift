@@ -15,6 +15,8 @@ struct ListaSecciones: View {
 
     let escapada: Escapada
     var mostrarIdeas: Bool = true
+    /// Para abrir «Idea desde un enlace» (IdeasDesdeEnlace.swift) desde la ficha entera.
+    var hoja: Binding<HojaDetalle?>? = nil
 
     @State private var textoTarea = ""
     @State private var asignadoA = ""
@@ -114,6 +116,23 @@ struct ListaSecciones: View {
                     .disabled(textoIdea.recortado.isEmpty)
                 }
 
+                // Pegar un enlace de TikTok, Instagram o Google Maps: la app saca el sitio solo.
+                if let hoja = hoja {
+                    HStack(spacing: 10) {
+                        PasteButton(payloadType: String.self) { textos in
+                            guard let texto = textos.first, LectorEnlaces.primerEnlace(en: texto) != nil else { return }
+                            DispatchQueue.main.async {
+                                hoja.wrappedValue = .ideaEnlace(texto)
+                            }
+                        }
+                        .buttonBorderShape(.capsule)
+                        .labelStyle(.titleAndIcon)
+                        Text("un enlace de TikTok, Instagram o Google Maps")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 // Las ideas que más os gustan, arriba.
                 let ideasOrdenadas = almacen.ideasDe(escapada.id).sorted { a, b in
                     let pa = puntuacion(a.votos)
@@ -122,8 +141,26 @@ struct ListaSecciones: View {
                 }
                 ForEach(ideasOrdenadas) { idea in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(idea.texto)
-                            .font(.subheadline)
+                        HStack(alignment: .top, spacing: 10) {
+                            // Portada del vídeo o la foto (ideas sacadas de un enlace).
+                            if let portada = idea.imagenMiniatura {
+                                Image(uiImage: portada)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 44, height: 58)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(idea.texto)
+                                    .font(.subheadline)
+                                if !idea.direccion.isEmpty {
+                                    Text(idea.direccion)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
                         HStack(spacing: 8) {
                             if idea.autorId != sesion.miId {
                                 Text("de \(almacen.nombre(de: idea.autorId, miId: sesion.miId))")
@@ -133,9 +170,19 @@ struct ListaSecciones: View {
                             if idea.texto.lowercased().hasPrefix("http"), let enlace = urlDesdeTexto(idea.texto) {
                                 BotonEnlace(titulo: "Abrir", url: enlace)
                             }
+                            // Idea de un enlace: volver a ver el vídeo y llegar al sitio.
+                            if !idea.enlace.isEmpty, let enlace = urlDesdeTexto(idea.enlace) {
+                                let fuente = FuenteEnlace(rawValue: idea.fuente) ?? .web
+                                BotonEnlace(titulo: fuente.textoAbrir, url: enlace, icono: fuente.icono)
+                            }
+                            if let lugar = idea.lugarMapa {
+                                BotonComoLlegar(lugar: lugar, titulo: "Ir")
+                            }
                             Spacer(minLength: 0)
                             // Pasarla a un día del Plan (sin hora); si ya está, se ve el día.
-                            MenuAlPlan(escapada: escapada, texto: idea.texto)
+                            // Si la idea tiene sitio en el mapa, el plan sale ya en su sitio.
+                            MenuAlPlan(escapada: escapada, texto: idea.texto, enlaceExtra: idea.enlace,
+                                       latitud: idea.latitud, longitud: idea.longitud, direccion: idea.direccion)
                         }
                         BotonesVoto(coleccion: .ideas, id: idea.id, votos: idea.votos)
                     }
@@ -169,6 +216,12 @@ struct ListaSecciones: View {
     private func anadirIdea() {
         let texto = textoIdea.recortado
         guard !texto.isEmpty else { return }
+        // Enlace de TikTok, Instagram, YouTube o mapas: se abre la ventana que saca el sitio.
+        if let hoja = hoja, LectorEnlaces.esEnlaceEspecial(texto) {
+            hoja.wrappedValue = .ideaEnlace(texto)
+            textoIdea = ""
+            return
+        }
         var idea = Idea()
         idea.escapadaId = escapada.id
         idea.texto = texto

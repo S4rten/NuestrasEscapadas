@@ -41,6 +41,8 @@ struct PlanSecciones: View {
     var body: some View {
         if escapada.diaDeHoy == diaActivo {
             SeccionAhora(escapada: escapada)
+            // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift).
+            SeccionBotonYAhoraQue(hoja: $hoja)
         }
 
         SeccionTiempoDia(escapada: escapada, dia: diaActivo)
