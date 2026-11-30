@@ -79,6 +79,8 @@ struct DatosEnlace {
     var miniatura: UIImage? = nil
     var lugarDelEnlace: LugarElegido? = nil     // el sitio que trae el propio enlace (mapas)
     var nombres: [String] = []                  // sitios que se mencionan en el texto
+    var video: DatosVideoTikTok? = nil          // lo que la app ha «visto» del vídeo de TikTok (VideoTikTok.swift)
+    var pistas: [PistaSitio] = []               // pistas del vídeo para buscar el sitio
 }
 
 enum LectorEnlaces {
@@ -168,6 +170,15 @@ enum LectorEnlaces {
                 datos.miniatura = await descargarImagen(portada)
             }
         }
+        // TikTok: lo que la página del vídeo cuenta de él (etiqueta de ubicación, texto en
+        // pantalla y lo que se dice), sin descargar el vídeo (VideoTikTok.swift).
+        if fuente == .tiktok, let v = await LectorTikTok.leer(completo) {
+            datos.video = v
+            if datos.titulo.isEmpty { datos.titulo = v.descripcion }
+            if datos.miniatura == nil, let portada = v.portada {
+                datos.miniatura = await descargarImagen(portada)
+            }
+        }
         if datos.titulo.isEmpty || datos.miniatura == nil, let vista = await vistaPrevia(completo) {
             if datos.titulo.isEmpty { datos.titulo = vista.titulo }
             if datos.miniatura == nil { datos.miniatura = vista.imagen }
@@ -176,6 +187,9 @@ enum LectorEnlaces {
         // 4) Qué sitios se mencionan.
         let todoElTexto = [acompanante, datos.titulo].filter { !$0.isEmpty }.joined(separator: "\n")
         datos.nombres = nombresMencionados(en: todoElTexto, escapada: escapada)
+        if let v = datos.video {
+            datos.pistas = DetectiveVideo.pistas(v, textoPegado: acompanante, nombresDelTexto: datos.nombres, escapada: escapada)
+        }
         return datos
     }
 
@@ -568,7 +582,7 @@ struct IdeaDesdeEnlaceView: View {
     @State private var datos: DatosEnlace? = nil
     @State private var leyendo = true
     @State private var buscandoSitios = false
-    @State private var sitios: [LugarElegido] = []       // sitios encontrados en el mapa
+    @State private var sitios: [SitioDelVideo] = []      // sitios encontrados en el mapa (con el porqué)
     @State private var elegido: LugarElegido? = nil
     @State private var busqueda = ""                      // buscar otro sitio a mano
     @State private var elegidoAMano: LugarElegido? = nil
@@ -586,6 +600,15 @@ struct IdeaDesdeEnlaceView: View {
             Form {
                 Section {
                     cabecera
+                }
+
+                // TikTok: la etiqueta, el texto en pantalla y lo que se dice (VideoTikTok.swift).
+                if let video = datos?.video {
+                    Section {
+                        FilasVistoEnVideo(video: video)
+                    } header: {
+                        Text("Lo que ha visto la app en el vídeo")
+                    }
                 }
 
                 Section {
@@ -687,23 +710,29 @@ struct IdeaDesdeEnlaceView: View {
             }
         }
         ForEach(Array(sitios.enumerated()), id: \.offset) { _, s in
-            let marcado = elegidoAMano == nil && elegido == s
+            let marcado = elegidoAMano == nil && elegido == s.lugar
             Button {
-                elegido = s
+                elegido = s.lugar
                 elegidoAMano = nil
                 busqueda = ""
-                if !nombreTocado { nombre = s.nombre }
+                if !nombreTocado { nombre = s.lugar.nombre }
             } label: {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     Image(systemName: marcado ? "checkmark.circle.fill" : "mappin.circle")
                         .foregroundStyle(marcado ? Color.green : Color.red)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.nombre)
+                        Text(s.lugar.nombre)
                             .foregroundStyle(.primary)
-                        if !s.direccion.isEmpty {
-                            Text(s.direccion)
+                        if !s.lugar.direccion.isEmpty {
+                            Text(s.lugar.direccion)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                        }
+                        // Por qué cree la app que es este sitio.
+                        if !s.motivos.isEmpty {
+                            Text(s.motivos.joined(separator: " · "))
+                                .font(.caption2)
+                                .foregroundStyle(.green)
                         }
                     }
                     Spacer(minLength: 0)
@@ -742,14 +771,25 @@ struct IdeaDesdeEnlaceView: View {
         leyendo = false
         guard let d = resultado else { return }
         if let l = d.lugarDelEnlace {
-            sitios = [l]
+            sitios = [SitioDelVideo(lugar: l, motivos: ["🗺️ Viene en el enlace del mapa"], puntos: 100)]
             elegido = l
-        } else if !d.nombres.isEmpty {
+        } else if d.video != nil || !d.nombres.isEmpty {
             buscandoSitios = true
-            sitios = await LectorEnlaces.buscarSitios(d.nombres, escapada: escapada)
+            var encontrados: [SitioDelVideo] = []
+            // TikTok: con todo lo que ha visto la app (etiqueta, pantalla, descripción, lo que se dice).
+            if let v = d.video {
+                encontrados = await DetectiveVideo.buscar(v, pistas: d.pistas, escapada: escapada)
+            }
+            // Lo de siempre: los nombres que se mencionan en el texto.
+            if encontrados.isEmpty && !d.nombres.isEmpty {
+                encontrados = await LectorEnlaces.buscarSitios(d.nombres, escapada: escapada).map {
+                    SitioDelVideo(lugar: $0, motivos: ["📝 Se menciona en el texto"], puntos: 40)
+                }
+            }
+            sitios = encontrados
             buscandoSitios = false
-            // El primero suele ser el bueno; se puede cambiar o quitar.
-            if elegidoAMano == nil { elegido = sitios.first }
+            // El primero es el más seguro; se puede cambiar o quitar.
+            if elegidoAMano == nil { elegido = sitios.first?.lugar }
         }
         if !nombreTocado {
             nombre = lugarFinal?.nombre ?? LectorEnlaces.tituloCorto(d)
