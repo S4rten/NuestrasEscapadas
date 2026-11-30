@@ -39,6 +39,10 @@ targets:
       path: Info.plist
       properties:
         NSCalendarsWriteOnlyAccessUsageDescription: "Para añadir vuestras escapadas, vuelos y planes a tu calendario."
+        # Copia automática (CopiaAutomatica.swift): que la carpeta de la app se vea en
+        # Archivos › En mi iPhone › Escapadas.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
     dependencies:
       - package: Firebase
         product: FirebaseCore
