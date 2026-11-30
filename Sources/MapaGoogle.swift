@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import CoreLocation
 import GoogleMaps
+import OSLog
 
 // ============================================================================
 // MAPA DEL DÍA CON GOOGLE MAPS (pestaña Plan)
@@ -37,6 +38,9 @@ enum MapasGoogle {
         guard let activa = claveActiva, !limpia.isEmpty else { return false }
         return activa != limpia
     }
+
+    /// Clave con la que se activó Google Maps en esta apertura de la app (nil si aún no).
+    static var claveEnUso: String? { claveActiva }
 }
 
 /// El mapa de Google con los planes del día. Solo se crea si `MapasGoogle.preparar` dio true.
@@ -220,6 +224,11 @@ struct ClaveMapasView: View {
                     }
                 }
             }
+
+            // Para averiguar por qué el mapa sale gris.
+            if !almacen.claveMapas.isEmpty {
+                SeccionDiagnosticoMapas(clave: almacen.claveMapas)
+            }
         }
         .navigationTitle("Mapa de Google")
         .navigationBarTitleDisplayMode(.inline)
@@ -234,6 +243,146 @@ struct ClaveMapasView: View {
             mensaje = "✅ Clave guardada. Cierra y vuelve a abrir la app para usar la clave nueva."
         } else {
             mensaje = "✅ Clave guardada. El mapa del día del Plan ya sale con Google Maps."
+        }
+    }
+}
+
+/// Diagnóstico del mapa de Google: comprueba la clave guardada, el identificador
+/// con el que se ha instalado la app (Sideloadly puede cambiarlo) y enseña los
+/// mensajes que deja Google Maps al intentar cargar el mapa.
+struct SeccionDiagnosticoMapas: View {
+    let clave: String
+
+    @State private var registros: [String] = []
+    @State private var buscando = false
+
+    private static let identificadorEsperado = "com.pareja.nuestrasescapadas"
+
+    private var limpia: String {
+        clave.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var resumenClave: String {
+        guard limpia.count > 8 else { return limpia }
+        return "\(limpia.prefix(4))…\(limpia.suffix(4))"
+    }
+
+    /// Una clave de Google solo tiene letras, números, «-» y «_».
+    private var tieneCaracteresRaros: Bool {
+        limpia.unicodeScalars.contains { s in
+            !(s.isASCII && (CharacterSet.alphanumerics.contains(s) || s == "-" || s == "_"))
+        }
+    }
+
+    private var identificador: String {
+        Bundle.main.bundleIdentifier ?? "desconocido"
+    }
+
+    private var estadoActivacion: String {
+        guard let enUso = MapasGoogle.claveEnUso else {
+            return "Todavía no: abre el mapa de un día en el Plan y vuelve aquí."
+        }
+        return enUso == limpia
+            ? "Sí, con esta clave."
+            : "Con otra clave: cierra la app del todo y vuelve a abrirla."
+    }
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Clave guardada")
+                Text("\(resumenClave) · \(limpia.count) caracteres")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                if !limpia.hasPrefix("AIza") {
+                    aviso("No empieza por «AIza»: no parece una clave de Google.")
+                }
+                if limpia.count != 39 {
+                    aviso("Las claves de Google tienen 39 caracteres: puede que se haya copiado cortada o con algo de más.")
+                }
+                if tieneCaracteresRaros {
+                    aviso("Tiene caracteres que no son de una clave (espacios, comillas, puntos…). Vuelve a copiarla.")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Identificador de esta app")
+                Text(identificador)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                if identificador != Self.identificadorEsperado {
+                    aviso("No es \(Self.identificadorEsperado): lo ha cambiado Sideloadly al instalar. Pon este identificador en la restricción «Apps para iOS» de la clave (o desactiva ese cambio en Sideloadly).")
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Google Maps activado en esta apertura")
+                Text(estadoActivacion)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button {
+                leerRegistros()
+            } label: {
+                HStack {
+                    Label("Ver mensajes de Google Maps", systemImage: "text.magnifyingglass")
+                    Spacer()
+                    if buscando { ProgressView() }
+                }
+            }
+            .disabled(buscando)
+
+            ForEach(Array(registros.enumerated()), id: \.offset) { _, linea in
+                Text(linea)
+                    .font(.caption2.monospaced())
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("Diagnóstico")
+        } footer: {
+            Text("Si el mapa sale gris: abre el mapa del Plan, vuelve aquí y pulsa «Ver mensajes». Google dice ahí por qué rechaza la clave.")
+        }
+    }
+
+    private func aviso(_ texto: String) -> some View {
+        Text("⚠️ " + texto)
+            .font(.caption)
+            .foregroundStyle(.orange)
+    }
+
+    /// Lee los mensajes de la última hora que ha dejado Google Maps en esta app.
+    private func leerRegistros() {
+        buscando = true
+        Task {
+            let lineas = await Task.detached(priority: .userInitiated) { () -> [String] in
+                guard let almacenRegistros = try? OSLogStore(scope: .currentProcessIdentifier) else {
+                    return ["No se pudieron leer los mensajes."]
+                }
+                let desde = almacenRegistros.position(date: Date().addingTimeInterval(-3600))
+                guard let entradas = try? almacenRegistros.getEntries(at: desde) else {
+                    return ["No se pudieron leer los mensajes."]
+                }
+                var lista: [String] = []
+                for case let entrada as OSLogEntryLog in entradas {
+                    let mensaje = entrada.composedMessage
+                    let bajo = mensaje.lowercased()
+                    if entrada.subsystem.lowercased().contains("google")
+                        || bajo.contains("google")
+                        || bajo.contains("gms")
+                        || bajo.contains("api key")
+                        || bajo.contains("apikey")
+                        || bajo.contains("clientparameters") {
+                        lista.append(mensaje)
+                    }
+                }
+                return Array(lista.suffix(15))
+            }.value
+            registros = lineas.isEmpty
+                ? ["Google Maps no ha dejado ningún mensaje en la última hora. Abre el mapa de un día en el Plan y vuelve a pulsar."]
+                : lineas
+            buscando = false
         }
     }
 }
