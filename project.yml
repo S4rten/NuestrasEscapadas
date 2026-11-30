@@ -43,6 +43,8 @@ targets:
         # Archivos › En mi iPhone › Escapadas.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # ¿Y ahora qué? (YAhoraQue.swift): sitios cerca de donde estáis. Solo con la app abierta.
+        NSLocationWhenInUseUsageDescription: "Para proponeros sitios cerca de donde estáis durante el viaje."
     dependencies:
       - package: Firebase
         product: FirebaseCore
@@ -72,3 +74,5 @@ targets:
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Para guardar en tu galería las fotos de los retos."
         # Añadir la escapada al Calendario (solo escribir, la app no lee tu calendario).
         INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription: "Para añadir vuestras escapadas, vuelos y planes a tu calendario."
+        # ¿Y ahora qué?: sin este texto iOS no deja pedir la ubicación.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Para proponeros sitios cerca de donde estáis durante el viaje."
