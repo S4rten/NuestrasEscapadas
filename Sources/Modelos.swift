@@ -77,6 +77,7 @@ enum Coleccion: String, CaseIterable {
     case opciones, huchas, aportaciones
     case entradas                           // entradas a museos, parques, tours… (Reservas)
     case regalos                            // regalos y encargos para la familia (Lista, Regalos.swift)
+    case coches                             // coches de alquiler (Reservas, CocheAlquiler.swift)
 }
 
 struct Miembro: Identifiable, Hashable {
@@ -890,8 +891,8 @@ enum TipoOpcion: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Las que se pueden pasar a Reservas con un toque.
-    var vaAReservas: Bool { self == .alojamiento || self == .vuelo || self == .tren }
+    /// Las que se pueden pasar a Reservas con un toque (el coche, desde CocheAlquiler.swift).
+    var vaAReservas: Bool { self == .alojamiento || self == .vuelo || self == .tren || self == .coche }
 }
 
 struct Opcion: Identifiable, Codable {

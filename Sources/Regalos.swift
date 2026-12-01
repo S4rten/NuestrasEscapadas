@@ -97,6 +97,8 @@ struct SeccionRegalos: View {
         let comprados = lista.filter { $0.comprado }.count
 
         Section {
+            // «💡 Típico de Lisboa: azulejos, conservas…» (RegalosTipicos.swift).
+            FilaRegalosTipicos(escapada: escapada, hoja: $hoja)
             if lista.isEmpty {
                 Text("Apuntad a quién queréis traer algo y los encargos que os hagan (y si os los van a pagar).")
                     .font(.caption)
@@ -308,12 +310,13 @@ struct FormularioRegalo: View {
     @State private var notas: String
     @State private var confirmandoBorrado = false
 
-    init(escapada: Escapada, existente: Regalo?) {
+    /// `queInicial`: un regalo nuevo con el «¿Qué?» ya puesto (los típicos del destino, RegalosTipicos.swift).
+    init(escapada: Escapada, existente: Regalo?, queInicial: String = "") {
         self.escapada = escapada
         self.existente = existente
         let r = existente ?? Regalo()
         _paraQuien = State(initialValue: r.paraQuien)
-        _que = State(initialValue: r.que)
+        _que = State(initialValue: existente == nil && !queInicial.isEmpty ? queInicial : r.que)
         _esEncargo = State(initialValue: r.esEncargo)
         _loPagan = State(initialValue: r.loPagan)
         _pagado = State(initialValue: r.pagado)

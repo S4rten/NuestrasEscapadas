@@ -65,6 +65,9 @@ extension Almacen {
             ))
         }
 
+        // Coche de alquiler: recogida y devolución (CocheAlquiler.swift).
+        lista += eventosCoche(de: escapada, fecha: fecha)
+
         for a in alojamientosDe(escapada.id) {
             let nombreAloj = a.nombre.isEmpty ? "Alojamiento" : a.nombre
             let destinoRuta = a.direccion.isEmpty

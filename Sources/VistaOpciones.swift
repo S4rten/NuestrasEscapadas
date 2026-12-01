@@ -53,7 +53,7 @@ struct OpcionesSecciones: View {
             Text("Nueva opción")
         } footer: {
             if todas.isEmpty {
-                Text("Apuntad aquí los candidatos antes de reservar, votad 👍/👎 y elegid uno. Los hoteles, vuelos y trenes pasan a Reservas con «Añadir a Reservas», y las actividades al Plan con «Al plan».")
+                Text("Apuntad aquí los candidatos antes de reservar, votad 👍/👎 y elegid uno. Los hoteles, vuelos, trenes y coches de alquiler pasan a Reservas con «Añadir a Reservas», y las actividades al Plan con «Al plan».")
             }
         }
 
@@ -252,6 +252,7 @@ struct OpcionesSecciones: View {
         case .alojamiento: return "Alojamiento"
         case .vuelo: return "Vuelos"
         case .tren: return "Trenes"
+        case .coche: return "Coche de alquiler"
         default: return ""
         }
     }
@@ -271,6 +272,10 @@ struct OpcionesSecciones: View {
             }
         case .tren:
             return !enlace.isEmpty && almacen.trenesDe(escapada.id).contains { $0.urlReserva == enlace }
+        case .coche:
+            return almacen.cochesDe(escapada.id).contains {
+                HorarioOSM.normalizar($0.empresa) == nombre || (!enlace.isEmpty && $0.urlReserva == enlace)
+            }
         default:
             return false
         }
@@ -306,6 +311,17 @@ struct OpcionesSecciones: View {
             t.fechaHoraLlegada = t.fechaHoraSalida.addingTimeInterval(9000)
             if o.precio > 0 { PreciosPendientes.porReserva[t.id] = o.precio }
             hoja = .tren(t)
+        case .coche:
+            // Coche de alquiler (CocheAlquiler.swift), con horas según los vuelos o trenes.
+            var c = CocheAlquiler()
+            c.escapadaId = escapada.id
+            c.empresa = o.titulo
+            c.urlReserva = o.enlace
+            let horas = CocheAlquiler.horasSugeridas(escapada, almacen: almacen)
+            c.recogida = horas.recogida
+            c.devolucion = horas.devolucion
+            if o.precio > 0 { PreciosPendientes.porReserva[c.id] = o.precio }
+            hoja = .coche(c)
         default:
             break
         }

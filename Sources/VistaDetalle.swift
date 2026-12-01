@@ -49,6 +49,11 @@ enum HojaDetalle: Identifiable {
     case regalo(Regalo?)                    // añadir o editar un regalo o encargo (Regalos.swift)
     case revision                           // revisión del viaje (RevisionViaje.swift)
     case yAhoraQue                          // ¿Y ahora qué? cerca de donde estáis (YAhoraQue.swift)
+    case regaloNuevo(String)                // regalo nuevo con el «¿Qué?» ya puesto (RegalosTipicos.swift)
+    case coche(CocheAlquiler?)              // añadir o editar un coche de alquiler (CocheAlquiler.swift)
+    case fotosCoche(CocheAlquiler)          // fotos del coche al recogerlo y devolverlo
+    case paradas                            // paradas por el camino en coche (ParadasCamino.swift)
+    case necesito(String)                   // baño, farmacia, cajero… más cerca (Necesito.swift)
 
     var id: String {
         switch self {
@@ -69,6 +74,11 @@ enum HojaDetalle: Identifiable {
         case .regalo(let r): return "regalo-\(r?.id ?? "nuevo")"
         case .revision: return "revision"
         case .yAhoraQue: return "yAhoraQue"
+        case .regaloNuevo(let que): return "regaloNuevo-\(que)"
+        case .coche(let c): return "coche-\(c?.id ?? "nuevo")"
+        case .fotosCoche(let c): return "fotosCoche-\(c.id)"
+        case .paradas: return "paradas"
+        case .necesito(let cosa): return "necesito-\(cosa)"
         }
     }
 }
@@ -153,6 +163,8 @@ struct DetalleEscapadaView: View {
                 case .lista:
                     SeccionFichaPais(escapada: e)
                     SeccionGuiaDestino(escapada: e)
+                    // Conciertos, partidos y espectáculos de esos días (EventosDestino.swift).
+                    SeccionEventosDestino(escapada: e)
                     ListaSecciones(escapada: e, mostrarIdeas: true, hoja: $hoja)
                     SeccionRegalos(escapada: e, hoja: $hoja)
                 case .gastos:
@@ -204,6 +216,18 @@ struct DetalleEscapadaView: View {
                         } label: {
                             Label("¿Y ahora qué? Cerca de aquí", systemImage: "sparkle.magnifyingglass")
                         }
+                        // Baño, farmacia, cajero, súper o consigna más cerca (Necesito.swift).
+                        Button {
+                            hoja = .necesito(CosaNecesaria.bano.rawValue)
+                        } label: {
+                            Label("Necesito… (baño, farmacia, cajero)", systemImage: "cross.case")
+                        }
+                        // Si vais en coche: sitios que merecen una parada (ParadasCamino.swift).
+                        Button {
+                            hoja = .paradas
+                        } label: {
+                            Label("Paradas por el camino", systemImage: "signpost.right")
+                        }
                         Button(role: .destructive) {
                             confirmandoBorrado = true
                         } label: {
@@ -251,6 +275,10 @@ struct DetalleEscapadaView: View {
                     await ServicioTiempo.compartido.cargar(lat: lat, lon: lon)   // también para la maleta sugerida
                 }
                 await ServicioFestivos.compartido.cargar(para: e)
+                // Si vais en coche: si el alojamiento cae en una ZTL o ZBE (ZonasTrafico.swift).
+                if !e.yaVivida {
+                    await ZonasTrafico.compartido.cargar(para: e, almacen: almacen)
+                }
             }
         }
         // Sitúa en el mapa los planes nuevos de cualquier día. Va aquí, en la ficha entera,
@@ -357,6 +385,16 @@ struct DetalleEscapadaView: View {
             }
         case .yAhoraQue:
             YAhoraQueView(escapada: e)
+        case .regaloNuevo(let que):
+            FormularioRegalo(escapada: e, existente: nil, queInicial: que)
+        case .coche(let c):
+            FormularioCoche(escapada: e, existente: c, esBorrador: noGuardado(c?.id, en: almacen.coches.map { $0.id }))
+        case .fotosCoche(let c):
+            FotosCocheView(escapada: e, coche: c)
+        case .paradas:
+            ParadasCaminoView(escapada: e)
+        case .necesito(let cosa):
+            NecesitoView(escapada: e, inicial: CosaNecesaria(rawValue: cosa) ?? .bano)
         }
     }
 

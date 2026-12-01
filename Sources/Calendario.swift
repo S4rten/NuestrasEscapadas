@@ -75,6 +75,18 @@ enum Calendario {
                       alarmaMinutos: 60)
         }
 
+        // Coche de alquiler (CocheAlquiler.swift): recogida (aviso 1 h antes) y devolución (2 h antes).
+        for c in almacen.cochesDe(escapada.id) {
+            let notas = [c.modelo, c.localizador.isEmpty ? "" : "Reserva: \(c.localizador)",
+                         c.politica == .otra ? "" : "Combustible: \(c.politica.nombre)"]
+                .filter { !$0.isEmpty }
+                .joined(separator: "\n")
+            try crear("🚗 Recoger el coche: \(c.nombreVisible)", inicio: c.recogida, fin: c.recogida.addingTimeInterval(1800),
+                      lugar: c.lugarRecogida, notas: notas, alarmaMinutos: 60)
+            try crear("🔑 Devolver el coche: \(c.nombreVisible)", inicio: c.devolucion, fin: c.devolucion.addingTimeInterval(1800),
+                      lugar: c.sitioDevolucion, notas: notas, alarmaMinutos: 120)
+        }
+
         for h in almacen.alojamientosDe(escapada.id) {
             let nombre = h.nombre.isEmpty ? "Alojamiento" : h.nombre
             let notas = h.codigoReserva.isEmpty ? "" : "Reserva: \(h.codigoReserva)"

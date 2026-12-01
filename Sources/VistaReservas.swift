@@ -62,6 +62,9 @@ struct ReservasSecciones: View {
             Text("Trenes")
         }
 
+        // Coche de alquiler: recogida, devolución, combustible y fotos (CocheAlquiler.swift).
+        SeccionCochesAlquiler(escapada: escapada, hoja: $hoja)
+
         // Alojamientos
         Section {
             ForEach(almacen.alojamientosDe(escapada.id)) { alojamiento in

@@ -58,6 +58,8 @@ final class Almacen {
     private(set) var aportaciones: [Aportacion] = []
     private(set) var entradas: [Entrada] = []
     private(set) var regalos: [Regalo] = []
+    /// Coches de alquiler (Reservas, CocheAlquiler.swift).
+    private(set) var coches: [CocheAlquiler] = []
     /// Imágenes de billetes ya descargadas, por ID. Solo se bajan cuando se ven.
     private(set) var billetesDescargados: [String: Data] = [:]
     /// true si el espacio no admite iPhones nuevos (se cambia en Ajustes).
@@ -68,8 +70,18 @@ final class Almacen {
     /// Clave de Google Maps para el mapa del día del Plan (vacía = mapa de Apple).
     /// Va también en el documento del espacio, así la usan los dos iPhones.
     private(set) var claveMapas = ""
+    /// Clave gratuita de Ticketmaster para «Qué pasa allí esos días» (EventosDestino.swift).
+    /// Va también en el documento del espacio, así la usan los dos iPhones.
+    private(set) var claveEventos = ""
     /// UID anónimo de Firebase de este iPhone.
     private(set) var miUid = ""
+    /// Peticiones de iPhones que quieren entrar con el espacio cerrado (PedirEntrada.swift).
+    private(set) var solicitudes: [SolicitudEntrada] = []
+    /// La petición de ESTE iPhone para entrar en un espacio cerrado (PedirEntrada.swift).
+    private(set) var peticion: EstadoPeticion = .ninguna
+    /// true si la nube no ha dejado entrar a este iPhone (espacio cerrado a iPhones nuevos).
+    private(set) var accesoDenegado = false
+    @ObservationIgnored private var escuchasPeticion: [ListenerRegistration] = []
     /// true mientras haya cambios guardados en este iPhone que aún no han llegado a la nube.
     /// (Se cambia siempre con `cambiarPendientes`, que también programa el aviso.)
     private(set) var cambiosPendientes = false
@@ -248,7 +260,7 @@ final class Almacen {
         let ns = error as NSError
         // 7 = permiso denegado (Firestore) · 17006 = método de acceso desactivado (Auth)
         if ns.domain == "FIRFirestoreErrorDomain" && ns.code == 7 {
-            return "Este espacio está cerrado a iPhones nuevos. Pide a tu pareja que lo abra en Ajustes › Seguridad."
+            return "Este espacio está cerrado a iPhones nuevos. Pide permiso para entrar (aquí debajo) o que tu pareja lo abra en Ajustes › Seguridad."
         }
         if ns.domain == "FIRAuthErrorDomain" && ns.code == 17006 {
             return "Falta activar el inicio de sesión anónimo en la consola de Firebase (Authentication › Método de acceso › Anónimo)."
@@ -293,10 +305,161 @@ final class Almacen {
             }
     }
 
+    /// Guarda (o quita, si va vacía) la clave de Ticketmaster para los dos iPhones.
+    func guardarClaveEventos(_ clave: String) {
+        guard !codigo.isEmpty else { return }
+        let limpia = clave.recortado
+        claveEventos = limpia
+        Firestore.firestore().collection("parejas").document(codigo)
+            .setData(["claveEventos": limpia], merge: true) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "guardar la clave de eventos") }
+                }
+            }
+    }
+
     /// Quita el permiso a un iPhone (por ejemplo, uno antiguo o perdido).
     func revocarAcceso(_ acceso: Acceso) {
         guard acceso.id != miUid else { return }
         borrar(id: acceso.id, de: .accesos)
+    }
+
+    // MARK: Pedir permiso para entrar (espacio cerrado; pantallas en PedirEntrada.swift)
+    // Si el espacio está cerrado y este iPhone no está dentro (por ejemplo, tras reinstalar
+    // la app), deja una petición en "solicitudes/{su UID}" con un número de 4 cifras.
+    // En los iPhones de dentro sale «Un iPhone quiere entrar» con ese mismo número; al
+    // dejarle entrar se crea su acceso y este iPhone entra solo.
+
+    /// true si la nube ha dicho «permiso denegado» (el espacio está cerrado a iPhones nuevos).
+    static func esAccesoDenegado(_ error: Error) -> Bool {
+        let ns = error as NSError
+        return ns.domain == "FIRFirestoreErrorDomain" && ns.code == 7
+    }
+
+    /// Envía la petición y espera la respuesta. Con `reconectar`, al dejarle entrar se conecta solo.
+    func pedirEntrada(codigo: String, miId: String, nombre: String, reconectar: Bool) async {
+        cancelarEscuchaPeticion()
+        peticion = .enviando
+        let uid: String
+        do {
+            uid = try await usuarioAnonimo()
+        } catch {
+            peticion = .error(Almacen.mensajeAcceso(error))
+            return
+        }
+        let numero = String(format: "%04d", Int.random(in: 0...9999))
+        let espacio = Firestore.firestore().collection("parejas").document(codigo)
+        let solicitud = espacio.collection("solicitudes").document(uid)
+        let datos: [String: Any] = [
+            "id": uid, "miId": miId, "nombre": String(nombre.recortado.prefix(60)),
+            "numero": numero, "creadaEn": Date(), "estado": "pendiente"
+        ]
+        do {
+            try await solicitud.setData(datos)
+        } catch {
+            peticion = .error(Almacen.esAccesoDenegado(error)
+                ? "La nube no deja enviar la petición: faltan las reglas nuevas (firestore.rules) en la consola de Firebase."
+                : "No se pudo enviar la petición: \(error.localizedDescription)")
+            return
+        }
+        peticion = .esperando(numero: numero)
+
+        // Le dejan entrar = aparece su acceso (cada iPhone puede ver el suyo).
+        let acceso = espacio.collection(Coleccion.accesos.rawValue).document(uid)
+            .addSnapshotListener { [weak self] snapshot, _ in
+                guard snapshot?.exists == true else { return }
+                Task { @MainActor in
+                    guard let self = self, case .esperando = self.peticion else { return }
+                    self.cancelarEscuchaPeticion()
+                    self.peticion = .admitida
+                    solicitud.delete { _ in }          // la petición ya no hace falta
+                    if reconectar {
+                        await self.conectar(codigo: codigo, miId: miId, miNombre: nombre)
+                    }
+                }
+            }
+        // Se la rechazan = su petición pasa a "rechazada".
+        let propia = solicitud.addSnapshotListener { [weak self] snapshot, _ in
+            let estado = snapshot?.data()?["estado"] as? String
+            Task { @MainActor in
+                guard let self = self, estado == "rechazada", case .esperando = self.peticion else { return }
+                self.cancelarEscuchaPeticion()
+                self.peticion = .rechazada
+            }
+        }
+        escuchasPeticion = [acceso, propia]
+    }
+
+    /// Deja de escuchar la respuesta a la petición.
+    func cancelarEscuchaPeticion() {
+        for l in escuchasPeticion { l.remove() }
+        escuchasPeticion = []
+    }
+
+    /// Cancela la petición (la borra de la nube) y vuelve al principio.
+    func cancelarPeticion(codigo: String) {
+        cancelarEscuchaPeticion()
+        if !miUid.isEmpty && !codigo.isEmpty {
+            Firestore.firestore().collection("parejas").document(codigo)
+                .collection("solicitudes").document(miUid).delete { _ in }
+        }
+        peticion = .ninguna
+    }
+
+    /// Las peticiones que esperan respuesta, la más reciente primero.
+    var solicitudesPendientes: [SolicitudEntrada] {
+        solicitudes.filter { $0.estado == "pendiente" }.sorted { $0.creadaEn > $1.creadaEn }
+    }
+
+    /// Deja entrar al iPhone que lo ha pedido: se le crea su acceso y se borra la petición.
+    func aceptarSolicitud(_ s: SolicitudEntrada) {
+        guard !codigo.isEmpty, !s.id.isEmpty else { return }
+        let base = Firestore.firestore().collection("parejas").document(codigo)
+        let datos: [String: Any] = ["id": s.id, "miId": s.miId, "nombre": s.nombre, "creadoEn": Date()]
+        base.collection(Coleccion.accesos.rawValue).document(s.id).setData(datos) { [weak self] error in
+            Task { @MainActor in
+                guard let self = self else { return }
+                if let error = error {
+                    self.registrarFallo(error, "dejar entrar al iPhone nuevo")
+                    return
+                }
+                base.collection("solicitudes").document(s.id).delete { _ in }
+                self.anotarNovedad(icono: "📱", texto: "dejó entrar a un iPhone nuevo (\(s.nombre))", escapadaId: "")
+            }
+        }
+    }
+
+    /// No le deja entrar (en su iPhone sale que no le han dejado).
+    func rechazarSolicitud(_ s: SolicitudEntrada) {
+        guard !codigo.isEmpty, !s.id.isEmpty else { return }
+        Firestore.firestore().collection("parejas").document(codigo)
+            .collection("solicitudes").document(s.id)
+            .updateData(["estado": "rechazada"]) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "rechazar la petición") }
+                }
+            }
+    }
+
+    private func escucharSolicitudes(en base: DocumentReference) {
+        let registro = base.collection("solicitudes").addSnapshotListener { [weak self] snapshot, error in
+            Task { @MainActor in
+                guard let self = self, error == nil, let documentos = snapshot?.documents else { return }
+                var lista: [SolicitudEntrada] = []
+                let limite = Date().addingTimeInterval(-2 * 24 * 3600)
+                for documento in documentos {
+                    guard let s = try? documento.data(as: SolicitudEntrada.self) else { continue }
+                    // Las rechazadas hace más de 2 días se borran solas.
+                    if s.estado != "pendiente" && s.creadaEn < limite {
+                        documento.reference.delete { _ in }
+                        continue
+                    }
+                    lista.append(s)
+                }
+                if lista != self.solicitudes { self.solicitudes = lista }
+            }
+        }
+        listeners.append(registro)
     }
 
     // MARK: Conexión
@@ -314,9 +477,16 @@ final class Almacen {
         do {
             try await asegurarAcceso(codigo: codigo, miId: miId, nombre: miNombre)
         } catch {
-            if self.codigo == codigo { estado = .error(Almacen.mensajeAcceso(error)) }
+            if self.codigo == codigo {
+                estado = .error(Almacen.mensajeAcceso(error))
+                // Espacio cerrado: este iPhone puede pedir permiso para entrar (PedirEntrada.swift).
+                accesoDenegado = Almacen.esAccesoDenegado(error)
+            }
             return
         }
+        // Ya dentro: si había una petición para entrar, ya no hace falta.
+        cancelarEscuchaPeticion()
+        if peticion != .ninguna { peticion = .ninguna }
         // Si mientras tanto se salió del espacio o se cambió de código, no seguir.
         guard self.codigo == codigo, listeners.isEmpty else { return }
 
@@ -344,7 +514,10 @@ final class Almacen {
         escuchar(.aportaciones, en: base, destino: \Almacen.aportaciones)
         escuchar(.entradas, en: base, destino: \Almacen.entradas)
         escuchar(.regalos, en: base, destino: \Almacen.regalos)
+        escuchar(.coches, en: base, destino: \Almacen.coches)
         escucharMiembros(en: base)
+        // iPhones que piden entrar con el espacio cerrado (PedirEntrada.swift).
+        escucharSolicitudes(en: base)
 
         // Desde ya se vigila que la nube conteste de verdad (no solo la copia del iPhone).
         sinConfirmarDesde = Date()
@@ -375,11 +548,15 @@ final class Almacen {
         aportaciones = []
         entradas = []
         regalos = []
+        coches = []
+        solicitudes = []
+        accesoDenegado = false
         billetesDescargados = [:]
         billetesEnDescarga = []
         espacioCerrado = false
         claveVuelos = ""
         claveMapas = ""
+        claveEventos = ""
         novedadesLimpiadas = false
         pendientesPorColeccion = [:]
         leidos = [:]
@@ -471,11 +648,13 @@ final class Almacen {
             let cerrado = (snapshot?.data()?["cerrado"] as? Bool) ?? false
             let clave = (snapshot?.data()?["claveVuelos"] as? String) ?? ""
             let mapas = (snapshot?.data()?["claveMapas"] as? String) ?? ""
+            let eventos = (snapshot?.data()?["claveEventos"] as? String) ?? ""
             Task { @MainActor in
                 guard let self = self else { return }
                 if self.espacioCerrado != cerrado { self.espacioCerrado = cerrado }
                 if self.claveVuelos != clave { self.claveVuelos = clave }
                 if self.claveMapas != mapas { self.claveMapas = mapas }
+                if self.claveEventos != eventos { self.claveEventos = eventos }
             }
         }
         listeners.append(registro)
@@ -752,6 +931,7 @@ final class Almacen {
         for o in opciones where o.escapadaId == escapada.id { lote.deleteDocument(referencia(.opciones, o.id)) }
         for en in entradas where en.escapadaId == escapada.id { lote.deleteDocument(referencia(.entradas, en.id)) }
         for r in regalos where r.escapadaId == escapada.id { lote.deleteDocument(referencia(.regalos, r.id)) }
+        for c in coches where c.escapadaId == escapada.id { lote.deleteDocument(referencia(.coches, c.id)) }
         lote.deleteDocument(referencia(.escapadas, escapada.id))
         lote.commit { [weak self] error in
             if let error = error {
@@ -956,6 +1136,7 @@ final class Almacen {
         case .aportaciones: return aportaciones.contains { $0.id == id }
         case .entradas: return entradas.contains { $0.id == id }
         case .regalos: return regalos.contains { $0.id == id }
+        case .coches: return coches.contains { $0.id == id }
         case .fotos, .billetesDatos: return false
         }
     }
@@ -973,6 +1154,8 @@ final class Almacen {
             return ("🛏️", "añadió el alojamiento \(a.nombre.isEmpty ? "reservado" : a.nombre)", a.escapadaId)
         case let en as Entrada:
             return ("🎟️", "añadió una entrada: \(en.nombreVisible)", en.escapadaId)
+        case let c as CocheAlquiler:
+            return ("🚗", "añadió un coche de alquiler\(c.empresa.isEmpty ? "" : ": \(c.empresa)")", c.escapadaId)
         case let g as Gasto:
             return ("💶", "añadió un gasto: \(g.concepto) (\(g.importe.formatoDivisa()))", g.escapadaId)
         case let c as ItemChecklist:

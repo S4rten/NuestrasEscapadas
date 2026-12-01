@@ -25,6 +25,9 @@ struct GuiaDestino: Codable, Equatable {
     var comer: [String]? = nil              // restaurantes de la sección Comer
     var beber: [String]? = nil              // bares, cafés… de la sección Beber
     var comidaEnIngles: Bool? = nil
+    // Recuerdos y productos típicos (negritas de la sección Comprar), para Regalos
+    // (RegalosTipicos.swift). Opcional por lo mismo: si falta, la guía se pide otra vez.
+    var comprar: [String]? = nil
 }
 
 @MainActor
@@ -55,8 +58,9 @@ final class ServicioGuias: ObservableObject {
     func cargar(destino: String, forzar: Bool = false) async {
         let c = Self.clave(destino)
         guard !c.isEmpty, !consultando.contains(c) else { return }
-        // (Una guía guardada antes de existir «Qué comer» no tiene `platos`: se vuelve a pedir.)
-        if !forzar, let g = guias[c], g.platos != nil, Date().timeIntervalSince(g.consultadaEn) < 14 * 24 * 3600 { return }
+        // (Una guía guardada antes de existir «Qué comer» no tiene `platos`, ni `comprar` una de antes
+        // de los regalos típicos: se vuelve a pedir.)
+        if !forzar, let g = guias[c], g.platos != nil, g.comprar != nil, Date().timeIntervalSince(g.consultadaEn) < 14 * 24 * 3600 { return }
         if !forzar, let f = fallidaEn[c], Date().timeIntervalSince(f) < 3600 { return }
 
         consultando.insert(c)
@@ -74,6 +78,8 @@ final class ServicioGuias: ObservableObject {
             guia.comer = Wikivoyage.dondeComer(es.wikitext, idioma: "es")
             guia.beber = Wikivoyage.dondeBeber(es.wikitext, idioma: "es")
             guia.cocina = Wikivoyage.textoCocina(es.extracto, idioma: "es", sinLineasDe: guia.comer ?? [])
+            // Recuerdos típicos (solo en español: en inglés casi siempre son tiendas y calles).
+            guia.comprar = Wikivoyage.queComprar(es.wikitext)
         }
         // Con menos de 3 nombres de comida en español, se completa también con la versión inglesa.
         let pocaComida = (guia.platos ?? []).count + (guia.comer ?? []).count + (guia.beber ?? []).count < 3
@@ -111,6 +117,7 @@ final class ServicioGuias: ObservableObject {
         consultando.remove(c)
         // Ya consultado (aunque no haya nada de comida): así no se vuelve a pedir cada vez.
         if guia.platos == nil { guia.platos = [] }
+        if guia.comprar == nil { guia.comprar = [] }
 
         let sinComida = (guia.platos ?? []).isEmpty && (guia.comer ?? []).isEmpty && (guia.beber ?? []).isEmpty
         guard !guia.titulo.isEmpty, !(guia.llegar.isEmpty && guia.ver.isEmpty && sinComida) else {
@@ -375,6 +382,30 @@ extension Wikivoyage {
             return !nombres.contains { normalizada.contains($0) }
         }.prefix(2)
         return String(parrafos.joined(separator: "\n\n").prefix(600))
+    }
+}
+
+// MARK: Qué comprar (recuerdos típicos, para Regalos)
+
+extension Wikivoyage {
+    /// Palabras de sitios (mercados, calles, tiendas…): esas negritas no son cosas que comprar.
+    private static let palabrasDeSitio = [
+        "mercad", "feria", "tienda", "calle", "plaza", "barrio", "centro", "confiter", "pasteler",
+        "galeri", "avenida", " rua ", " via ", "zoco", "bazar", "rastro", "mall", "market", "street",
+        "shop", "store", "souk", "outlet", "almacen", "boutique"
+    ]
+
+    /// Recuerdos y productos típicos: las negritas de la sección Comprar (fuera de las fichas de
+    /// tiendas), sin las que son sitios. Solo en español (en inglés casi siempre son tiendas).
+    static func queComprar(_ wikitext: String) -> [String] {
+        let titulos = ["Comprar", "Compras", "De compras", "Qué comprar", "Que comprar"]
+        guard let seccion = seccionWikitext(wikitext, titulos: titulos) else { return [] }
+        let sinFichas = seccion.replacingOccurrences(of: "\\{\\{[^}]*\\}\\}", with: "", options: .regularExpression)
+        let candidatos = coincidencias("'''([^'\\n]{3,40})'''", en: sinFichas).filter { bruto in
+            let n = " " + HorarioOSM.normalizar(limpiar(bruto)) + " "
+            return !bruto.contains(",") && !palabrasDeSitio.contains { n.contains($0) }
+        }
+        return nombresLimpios(candidatos, largoMaximo: 40, maximo: 8)
     }
 }
 

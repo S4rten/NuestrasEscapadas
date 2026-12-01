@@ -20,6 +20,8 @@ struct BienvenidaView: View {
     @State private var miembrosEncontrados: [Miembro] = []
     @State private var mostrandoQuienEres = false
     @State private var mostrandoConfirmarNuevo = false
+    /// El espacio está cerrado a iPhones nuevos: se puede pedir permiso (PedirEntrada.swift).
+    @State private var accesoDenegado = false
 
     private var codigoActual: String {
         modo == .crear ? codigoNuevo : Sesion.normalizar(codigoIntroducido)
@@ -94,6 +96,16 @@ struct BienvenidaView: View {
                     }
                 }
 
+                // Espacio cerrado: pedir permiso a tu pareja (PedirEntrada.swift).
+                if accesoDenegado && modo == .unirme {
+                    Section {
+                        TarjetaPedirEntrada(codigo: Sesion.normalizar(codigoIntroducido), miId: sesion.miId,
+                                            nombre: nombre.recortado, reconectar: false)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
+
                 Section {
                     Button {
                         continuar()
@@ -112,6 +124,12 @@ struct BienvenidaView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if nombre.isEmpty { nombre = sesion.miNombre }
+            }
+            // Ya le han dejado entrar: se sigue como al pulsar «Unirme» («¿Quién eres?»).
+            .onChange(of: almacen.peticion) { _, nueva in
+                if nueva == .admitida && modo == .unirme {
+                    continuar()
+                }
             }
             .confirmationDialog("¿Quién eres?", isPresented: $mostrandoQuienEres, titleVisibility: .visible) {
                 ForEach(miembrosEncontrados) { m in
@@ -143,6 +161,7 @@ struct BienvenidaView: View {
             do {
                 let encontrados = try await almacen.consultarMiembros(codigo: codigo, miId: sesion.miId, nombre: nombre.recortado)
                 consultando = false
+                accesoDenegado = false
                 if encontrados.isEmpty {
                     mostrandoConfirmarNuevo = true
                 } else {
@@ -152,6 +171,7 @@ struct BienvenidaView: View {
             } catch {
                 consultando = false
                 mensajeError = Almacen.mensajeAcceso(error)
+                accesoDenegado = Almacen.esAccesoDenegado(error)
             }
         }
     }

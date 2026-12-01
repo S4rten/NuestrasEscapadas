@@ -43,6 +43,8 @@ struct RaizView: View {
     @EnvironmentObject var sesion: Sesion
     @Environment(Almacen.self) var almacen
     @EnvironmentObject var divisas: ServicioDivisas
+    /// Enlaces que llegan desde el atajo «Guardar en Escapadas» (CompartirAtajo.swift).
+    @ObservedObject private var enlaces = EnlaceCompartido.compartido
     let firebaseListo: Bool
 
     var body: some View {
@@ -76,6 +78,10 @@ struct RaizView: View {
                         }
                         if Task.isCancelled || !almacen.todoCargado { return }
                         await CopiaAutomatica.hacerSiToca(almacen: almacen, codigo: sesion.codigo)
+                    }
+                    // Compartido desde TikTok, Instagram o Maps con el atajo (CompartirAtajo.swift).
+                    .sheet(item: $enlaces.pendiente) { t in
+                        GuardarEnlaceCompartidoView(texto: t.texto)
                     }
             }
         }

@@ -191,6 +191,25 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                         cuerpo: "\(en.tipoEntrada.esTour ? "Quedada" : "Entrada") a las \(hora)\(donde)."
                     ))
                 }
+                // Coche de alquiler (CocheAlquiler.swift): recogerlo (1 h antes) y devolverlo (2 h antes).
+                for c in almacen.cochesDe(e.id) {
+                    let horaR = c.recogida.formatted(date: .omitted, time: .shortened)
+                    let horaD = c.devolucion.formatted(date: .omitted, time: .shortened)
+                    let dondeR = c.lugarRecogida.isEmpty ? "" : " en \(c.lugarRecogida)"
+                    let dondeD = c.sitioDevolucion.isEmpty ? "" : " en \(c.sitioDevolucion)"
+                    avisos.append(Aviso(
+                        id: "cocheR-\(c.id)",
+                        fecha: c.recogida.addingTimeInterval(-3600),
+                        titulo: "🚗 Recoger el coche en 1 h",
+                        cuerpo: "\(c.nombreVisible) a las \(horaR)\(dondeR). Al recogerlo, haced fotos del coche desde la app."
+                    ))
+                    avisos.append(Aviso(
+                        id: "cocheD-\(c.id)",
+                        fecha: c.devolucion.addingTimeInterval(-2 * 3600),
+                        titulo: "🔑 Devolver el coche en 2 h",
+                        cuerpo: "A las \(horaD)\(dondeD).\(c.politica == .lleno ? " Antes, llenad el depósito." : "") Haced fotos al dejarlo."
+                    ))
+                }
             }
 
             // Regalos y encargos (Regalos.swift): el penúltimo día a las 18:00 (o el único día
@@ -318,6 +337,10 @@ extension Almacen {
         for f in fechasEspeciales { h.combine("f"); h.combine(f.id); h.combine(f.fecha); h.combine(f.titulo) }
         h.combine(checklist.filter { !$0.completado }.count)
         for r in regalos { h.combine("r"); h.combine(r.id); h.combine(r.comprado); h.combine(r.paraQuien) }
+        for c in coches {
+            h.combine("c"); h.combine(c.id); h.combine(c.recogida); h.combine(c.devolucion)
+            h.combine(c.combustible); h.combine(c.lugarRecogida); h.combine(c.empresa)
+        }
         return h.finalize()
     }
 }

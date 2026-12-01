@@ -28,6 +28,8 @@ struct DiagnosticoView: View {
     var body: some View {
         Form {
             seccionNube
+            // Cuánto ocupáis de la nube gratis (EspacioNube.swift).
+            SeccionEspacioNube()
             seccionInstalacion
             if !almacen.claveMapas.isEmpty {
                 seccionMapa

@@ -133,8 +133,16 @@ struct ProximasView: View {
                 // La app caduca pronto o en mitad de un viaje (CaducidadFirma.swift).
                 AvisoCaducidadApp()
 
+                // «Un iPhone quiere entrar» con el espacio cerrado (PedirEntrada.swift).
+                TarjetaSolicitudesEntrada()
+
                 if case .error(let mensaje) = almacen.estado {
                     BannerError(mensaje: mensaje)
+                }
+
+                // Este iPhone no puede entrar (espacio cerrado): pedir permiso (PedirEntrada.swift).
+                if almacen.accesoDenegado {
+                    TarjetaPedirEntrada(codigo: sesion.codigo, miId: sesion.miId, nombre: sesion.miNombre)
                 }
 
                 if let hoy = enCurso {

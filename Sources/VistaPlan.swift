@@ -43,6 +43,8 @@ struct PlanSecciones: View {
             SeccionAhora(escapada: escapada)
             // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift).
             SeccionBotonYAhoraQue(hoja: $hoja)
+            // Baño, farmacia, cajero, súper o consigna más cerca (Necesito.swift).
+            SeccionBotonNecesito(hoja: $hoja)
         }
 
         SeccionTiempoDia(escapada: escapada, dia: diaActivo)

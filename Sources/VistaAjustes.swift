@@ -40,6 +40,8 @@ struct AjustesView: View {
                     if !red.hayConexion || almacen.subidaRetrasada || almacen.nubeConProblemas {
                         BannerSinConexion()
                     }
+                    // La nube gratis está casi llena (EspacioNube.swift).
+                    AvisoEspacioNube()
                     // Por qué no sincroniza o el mapa sale gris (Diagnostico.swift).
                     NavigationLink {
                         DiagnosticoView()
@@ -139,10 +141,19 @@ struct AjustesView: View {
                 // Copia semanal en Archivos (CopiaAutomatica.swift).
                 SeccionCopiaAutomatica()
 
+                // Guardar ideas desde el botón Compartir de TikTok, Instagram… (CompartirAtajo.swift).
+                SeccionCompartirAtajo()
+
+                // Etiqueta de la DGT para las zonas de bajas emisiones (ZonasTrafico.swift).
+                SeccionVuestroCoche()
+
                 SeccionClaveVuelos()
 
                 // Mapa del día del Plan con Google Maps (MapaGoogle.swift).
                 SeccionClaveMapas()
+
+                // Conciertos y eventos del destino con Ticketmaster (EventosDestino.swift).
+                SeccionClaveEventos()
 
                 Section {
                     Button {
@@ -192,6 +203,10 @@ struct AjustesView: View {
                 }
             }
             .onAppear { nombre = sesion.miNombre }
+            // Una vez al día se mide cuánto ocupáis de la nube gratis (EspacioNube.swift).
+            .task {
+                await EspacioNube.compartido.medirSiHaceFalta(codigo: sesion.codigo, almacen: almacen, antiguedad: 24 * 3600)
+            }
             .onDisappear {
                 // Por si se cambiaron los avisos: reprogramarlos con lo último.
                 Task { await Avisos.compartido.reprogramar(almacen: almacen, miId: sesion.miId) }
@@ -230,6 +245,9 @@ struct SeccionSeguridad: View {
                 Label("Cerrar a iPhones nuevos", systemImage: almacen.espacioCerrado ? "lock.fill" : "lock.open")
             }
 
+            // iPhones que piden entrar con el espacio cerrado (PedirEntrada.swift).
+            FilasSolicitudesEntrada()
+
             ForEach(almacen.accesos.sorted { $0.creadoEn < $1.creadoEn }) { acceso in
                 HStack {
                     Image(systemName: "iphone")
@@ -259,7 +277,7 @@ struct SeccionSeguridad: View {
             Text("Seguridad")
         } footer: {
             Text(almacen.espacioCerrado
-                 ? "🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Si cambiáis de iPhone o reinstaláis la app, ábrelo un momento desde el otro iPhone."
+                 ? "🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Si cambiáis de iPhone o reinstaláis la app, el iPhone nuevo puede pedir permiso: aquí y en Próximas sale su petición, con un número para comprobar que es vuestro."
                  : "🔓 Abierto: cualquiera con el código puede unirse. Cerradlo cuando estéis los dos dentro. Desliza un iPhone para quitarle el acceso.")
         }
         .confirmationDialog("¿Quitar el acceso a este iPhone?", isPresented: Binding(

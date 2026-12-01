@@ -33,6 +33,7 @@ struct CopiaSeguridad: Codable {
     var aportaciones: [Aportacion]? = nil
     var entradas: [Entrada]? = nil
     var regalos: [Regalo]? = nil
+    var coches: [CocheAlquiler]? = nil
 
     var totalElementos: Int {
         // Sumado por partes: en una sola expresión el compilador tarda demasiado.
@@ -44,8 +45,9 @@ struct CopiaSeguridad: Codable {
         let aportacionesTotal: Int = aportaciones?.count ?? 0
         let entradasTotal: Int = entradas?.count ?? 0
         let regalosTotal: Int = regalos?.count ?? 0
+        let cochesTotal: Int = coches?.count ?? 0
         let nuevos: Int = opcionesTotal + huchasTotal + aportacionesTotal + entradasTotal + regalosTotal
-        return viajes + dentro + otros + nuevos
+        return viajes + dentro + otros + nuevos + cochesTotal
     }
 
     static func codificador() -> JSONEncoder {
@@ -103,6 +105,7 @@ extension Almacen {
         c.aportaciones = aportaciones
         c.entradas = entradas
         c.regalos = regalos
+        c.coches = coches
         if conImagenes {
             for r in retos where r.completado {
                 if let datos = await descargarDatos(.fotos, id: r.id) { c.fotos[r.id] = datos }
@@ -139,6 +142,7 @@ extension Almacen {
         recuperar(c.aportaciones ?? [], .aportaciones)
         recuperar(c.entradas ?? [], .entradas)
         recuperar(c.regalos ?? [], .regalos)
+        recuperar(c.coches ?? [], .coches)
 
         // Retos y billetes: con su imagen si venía en la copia.
         for r in c.retos where !existe(r.id, en: .retos) {

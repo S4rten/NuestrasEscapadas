@@ -607,6 +607,16 @@ extension Almacen {
             }
         }
 
+        // Coche de alquiler (CocheAlquiler.swift).
+        let delCoche = revisarCoches(e)
+        r.puntos += delCoche.puntos
+        r.correctos += delCoche.correctos
+
+        // Zonas prohibidas para el coche, viñetas y peajes (ZonasTrafico.swift).
+        let deZonas = revisarZonasTrafico(e)
+        r.puntos += deZonas.puntos
+        r.correctos += deZonas.correctos
+
         return r
     }
 }
@@ -619,6 +629,7 @@ struct TarjetaRevision: View {
     @Environment(Almacen.self) var almacen
     @ObservedObject private var horarios = ServicioHorarios.compartido
     @ObservedObject private var tiempo = ServicioTiempo.compartido
+    @ObservedObject private var zonasTrafico = ZonasTrafico.compartido      // ZTL y ZBE (ZonasTrafico.swift)
     @AppStorage(RevisionGuardada.claveAjuste) private var ignoradosTexto = ""
 
     let escapada: Escapada
@@ -670,6 +681,7 @@ struct RevisionViajeView: View {
     @ObservedObject private var tiempo = ServicioTiempo.compartido
     @ObservedObject private var festivos = ServicioFestivos.compartido
     @ObservedObject private var zonas = ZonasDestino.compartido
+    @ObservedObject private var zonasTrafico = ZonasTrafico.compartido      // ZTL y ZBE (ZonasTrafico.swift)
     @AppStorage(RevisionGuardada.claveAjuste) private var ignoradosTexto = ""
     @State private var verIgnorados = false
 
@@ -831,5 +843,7 @@ struct RevisionViajeView: View {
             await tiempo.cargar(lat: lat, lon: lon)
         }
         await festivos.cargar(para: escapada)
+        // Si vais en coche: ZTL y zonas de bajas emisiones (ZonasTrafico.swift).
+        await zonasTrafico.cargar(para: escapada, almacen: almacen)
     }
 }

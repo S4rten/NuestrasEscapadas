@@ -29,6 +29,9 @@ final class Trayectos: ObservableObject {
 
     @Published private(set) var resultados: [String: ResultadoTrayecto] = [:]
     private var enCurso: Set<String> = []
+    /// Tiempo en transporte público (metro, bus, tranvía…) si Apple Maps lo conoce en esa ciudad.
+    @Published private(set) var enTransporte: [String: ResultadoTrayecto] = [:]
+    private var transporteProbado: Set<String> = []
 
     /// Más de esta distancia en línea recta: se calcula en coche en vez de andando.
     private static let limiteAndando: CLLocationDistance = 2_500
@@ -67,6 +70,37 @@ final class Trayectos: ObservableObject {
                                                   enCoche: enCoche, aproximado: true)
         }
     }
+
+    // MARK: Metro y bus
+
+    func transporte(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> ResultadoTrayecto? {
+        enTransporte[Self.clave(a, b)]
+    }
+
+    /// Pregunta a Apple Maps cuánto se tarda en transporte público (con la hora del plan, si es futura).
+    /// Si allí no hay datos de transporte, no se vuelve a preguntar; si falla la conexión, sí.
+    func calcularTransporte(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D, salida: Date?) async {
+        let clave = Self.clave(a, b)
+        guard !transporteProbado.contains(clave) else { return }
+        transporteProbado.insert(clave)
+
+        let peticion = MKDirections.Request()
+        peticion.source = MKMapItem(placemark: MKPlacemark(coordinate: a))
+        peticion.destination = MKMapItem(placemark: MKPlacemark(coordinate: b))
+        peticion.transportType = .transit
+        if let s = salida, s > Date() { peticion.departureDate = s }
+
+        do {
+            let eta = try await MKDirections(request: peticion).calculateETA()
+            enTransporte[clave] = ResultadoTrayecto(segundos: eta.expectedTravelTime, metros: eta.distance,
+                                                    enCoche: false, aproximado: false)
+        } catch {
+            let codigo = (error as? MKError)?.code
+            if codigo != .directionsNotFound && codigo != .placemarkNotFound {
+                transporteProbado.remove(clave)         // sin conexión u otro fallo: otra vez más tarde
+            }
+        }
+    }
 }
 
 /// Fila pequeña entre dos planes: "🚶 12 min · 900 m" y aviso si no llegáis.
@@ -100,14 +134,21 @@ struct FilaTrayecto: View {
                     .frame(width: 52)
 
                 if let r = trayectos.resultado(a, b) {
+                    let enMetro = metroUtil(r, trayectos.transporte(a, b))
                     Image(systemName: r.enCoche ? "car.fill" : "figure.walk")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text("\(r.aproximado ? "≈ " : "")\(r.minutos) min · \(r.textoDistancia)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    // Metro, bus o tranvía (si Apple Maps lo sabe y compensa).
+                    if let t = enMetro {
+                        Text("· 🚇 \(t.minutos) min")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 4)
-                    aviso(r)
+                    aviso(r, transporte: enMetro)
                 } else {
                     ProgressView()
                         .controlSize(.mini)
@@ -121,19 +162,36 @@ struct FilaTrayecto: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .task(id: "\(a.latitude),\(a.longitude)>\(b.latitude),\(b.longitude)") {
                 await trayectos.calcular(a, b)
+                // Lejos (en coche) o más de un cuarto de hora andando: ¿y en metro o bus?
+                if let r = trayectos.resultado(a, b), r.enCoche || r.minutos >= 15 {
+                    await trayectos.calcularTransporte(a, b, salida: desde.hora)
+                }
             }
         }
     }
 
+    /// El transporte público, solo si compensa: lejos (donde se calcula en coche) o 3 min más rápido que andando.
+    private func metroUtil(_ r: ResultadoTrayecto, _ t: ResultadoTrayecto?) -> ResultadoTrayecto? {
+        guard let t = t else { return nil }
+        return (r.enCoche || t.minutos + 3 < r.minutos) ? t : nil
+    }
+
     @ViewBuilder
-    private func aviso(_ r: ResultadoTrayecto) -> some View {
+    private func aviso(_ r: ResultadoTrayecto, transporte: ResultadoTrayecto?) -> some View {
         if let hueco = hueco {
-            if r.minutos >= hueco {
+            // Lo más rápido: andando (o en coche) o en transporte público.
+            let mejor = min(r.minutos, transporte?.minutos ?? Int.max)
+            if mejor >= hueco {
                 Text("⚠️ No da tiempo")
                     .font(.caption2.bold())
                     .foregroundStyle(.red)
-                    .help("Hacen falta \(r.minutos) min y solo hay \(hueco) entre un plan y otro.")
-            } else if hueco - r.minutos < 20 {
+                    .help("Hacen falta \(mejor) min y solo hay \(hueco) entre un plan y otro.")
+            } else if r.minutos >= hueco {
+                Text("🚇 Mejor en metro o bus")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.orange)
+                    .help("\(r.enCoche ? "En coche" : "Andando") no da tiempo; en transporte público sí.")
+            } else if hueco - mejor < 20 {
                 Text("⏱️ Vais justos")
                     .font(.caption2.bold())
                     .foregroundStyle(.orange)
