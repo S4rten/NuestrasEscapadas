@@ -37,7 +37,24 @@ service cloud.firestore {
           && request.auth.uid == uid
           && codigo.size() >= 12
           && abierto(codigo);
+        // Un iPhone de dentro deja entrar a otro que lo ha pedido (PedirEntrada.swift).
+        allow create: if dentro(codigo)
+          && exists(/databases/$(database)/documents/parejas/$(codigo)/solicitudes/$(uid));
         allow list, update, delete: if dentro(codigo);
+      }
+
+      // Peticiones para entrar con el espacio cerrado (PedirEntrada.swift): cada iPhone
+      // solo puede crear, ver o borrar la suya. Los de dentro las ven y las contestan
+      // (con la regla general de abajo).
+      match /solicitudes/{uid} {
+        allow get, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && codigo.size() >= 12
+          && request.resource.data.keys().hasOnly(['id', 'miId', 'nombre', 'numero', 'creadaEn', 'estado'])
+          && request.resource.data.get('estado', '') == 'pendiente'
+          && request.resource.data.get('nombre', '') is string
+          && request.resource.data.get('nombre', '').size() <= 60;
       }
 
       // Todo lo demás: escapadas, gastos, fotos, billetes, deseos…
