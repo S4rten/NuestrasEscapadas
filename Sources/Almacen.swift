@@ -70,9 +70,6 @@ final class Almacen {
     /// Clave de Google Maps para el mapa del día del Plan (vacía = mapa de Apple).
     /// Va también en el documento del espacio, así la usan los dos iPhones.
     private(set) var claveMapas = ""
-    /// Clave gratuita de Ticketmaster para «Qué pasa allí esos días» (EventosDestino.swift).
-    /// Va también en el documento del espacio, así la usan los dos iPhones.
-    private(set) var claveEventos = ""
     /// UID anónimo de Firebase de este iPhone.
     private(set) var miUid = ""
     /// Peticiones de iPhones que quieren entrar con el espacio cerrado (PedirEntrada.swift).
@@ -301,19 +298,6 @@ final class Almacen {
             .setData(["claveMapas": limpia], merge: true) { [weak self] error in
                 if let error = error {
                     Task { @MainActor in self?.registrarFallo(error, "guardar la clave de Google Maps") }
-                }
-            }
-    }
-
-    /// Guarda (o quita, si va vacía) la clave de Ticketmaster para los dos iPhones.
-    func guardarClaveEventos(_ clave: String) {
-        guard !codigo.isEmpty else { return }
-        let limpia = clave.recortado
-        claveEventos = limpia
-        Firestore.firestore().collection("parejas").document(codigo)
-            .setData(["claveEventos": limpia], merge: true) { [weak self] error in
-                if let error = error {
-                    Task { @MainActor in self?.registrarFallo(error, "guardar la clave de eventos") }
                 }
             }
     }
@@ -556,7 +540,6 @@ final class Almacen {
         espacioCerrado = false
         claveVuelos = ""
         claveMapas = ""
-        claveEventos = ""
         novedadesLimpiadas = false
         pendientesPorColeccion = [:]
         leidos = [:]
@@ -648,13 +631,11 @@ final class Almacen {
             let cerrado = (snapshot?.data()?["cerrado"] as? Bool) ?? false
             let clave = (snapshot?.data()?["claveVuelos"] as? String) ?? ""
             let mapas = (snapshot?.data()?["claveMapas"] as? String) ?? ""
-            let eventos = (snapshot?.data()?["claveEventos"] as? String) ?? ""
             Task { @MainActor in
                 guard let self = self else { return }
                 if self.espacioCerrado != cerrado { self.espacioCerrado = cerrado }
                 if self.claveVuelos != clave { self.claveVuelos = clave }
                 if self.claveMapas != mapas { self.claveMapas = mapas }
-                if self.claveEventos != eventos { self.claveEventos = eventos }
             }
         }
         listeners.append(registro)

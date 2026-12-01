@@ -163,8 +163,6 @@ struct DetalleEscapadaView: View {
                 case .lista:
                     SeccionFichaPais(escapada: e)
                     SeccionGuiaDestino(escapada: e)
-                    // Conciertos, partidos y espectáculos de esos días (EventosDestino.swift).
-                    SeccionEventosDestino(escapada: e)
                     ListaSecciones(escapada: e, mostrarIdeas: true, hoja: $hoja)
                     SeccionRegalos(escapada: e, hoja: $hoja)
                 case .gastos:

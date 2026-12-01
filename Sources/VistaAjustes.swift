@@ -152,9 +152,6 @@ struct AjustesView: View {
                 // Mapa del día del Plan con Google Maps (MapaGoogle.swift).
                 SeccionClaveMapas()
 
-                // Conciertos y eventos del destino con Ticketmaster (EventosDestino.swift).
-                SeccionClaveEventos()
-
                 Section {
                     Button {
                         Task { await divisas.actualizar() }
