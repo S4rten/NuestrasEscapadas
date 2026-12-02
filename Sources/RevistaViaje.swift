@@ -186,27 +186,28 @@ struct PortadaRevista: View {
                 cifra(datos.gastado.formatted(.currency(code: "EUR").precision(.fractionLength(0))), "gastado")
             }
 
+            // El sello del viaje (ya vivido) va estampado en tinta encima de la cita, como en
+            // un pasaporte (igual que en la web): no ocupa sitio propio ni mueve nada.
             Rectangle()
                 .fill(Tema.linea)
                 .frame(height: 1)
-
-            // Con sello: la cita a la izquierda y el sello de tinta a la derecha.
-            if let sello = datos.sello {
-                HStack(alignment: .center, spacing: 8) {
-                    if datos.frase.isEmpty {
-                        Spacer(minLength: 0)
-                    } else {
-                        frase(lineas: 4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .topTrailing) {
+                    if let sello = datos.sello {
+                        VistaSello(sello: sello, lado: 104)
+                            .opacity(0.9)
+                            .blendMode(.multiply)
+                            .offset(x: 8, y: 4)
+                            .allowsHitTesting(false)
                     }
-                    VistaSello(sello: sello, lado: 94)
                 }
-            } else if !datos.frase.isEmpty {
+                .zIndex(1)
+
+            if !datos.frase.isEmpty {
                 frase(lineas: 3)
             }
 
             if !datos.fotosRetos.isEmpty {
-                let ladoFoto: CGFloat = datos.sello == nil ? 80 : 72
+                let ladoFoto: CGFloat = 80
                 HStack(spacing: 8) {
                     ForEach(Array(datos.fotosRetos.enumerated()), id: \.offset) { _, foto in
                         Image(uiImage: foto)
