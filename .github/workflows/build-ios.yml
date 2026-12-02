@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 60
 
     steps:
@@ -75,3 +75,50 @@ jobs:
           name: NuestrasEscapadas-iOS
           path: NuestrasEscapadas.ipa
           retention-days: 14
+
+  # Pruebas automáticas (carpeta Tests/) en el simulador de iPhone. Van a la vez que el
+  # .ipa y por separado: si una falla, el .ipa se genera igual, pero sale la cruz roja.
+  pruebas:
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Comprobar archivos
+        run: |
+          test -f GoogleService-Info.plist || { echo "::error::Falta GoogleService-Info.plist en la raiz del repositorio"; exit 1; }
+          test -d Tests || { echo "::error::Falta la carpeta Tests con las pruebas"; exit 1; }
+          ls Tests/*.swift
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Generar proyecto de Xcode (.xcodeproj)
+        run: xcodegen generate
+
+      - name: Elegir un iPhone del simulador
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          test -n "$ID" || { echo "::error::No hay ningun iPhone en el simulador"; exit 1; }
+          echo "SIMULADOR=$ID" >> "$GITHUB_ENV"
+          xcrun simctl list devices available | grep "$ID"
+
+      - name: Pasar las pruebas
+        run: |
+          set +e
+          xcodebuild test \
+            -project NuestrasEscapadas.xcodeproj \
+            -scheme NuestrasEscapadas \
+            -destination "id=$SIMULADOR" \
+            -derivedDataPath build-pruebas \
+            CODE_SIGNING_ALLOWED=NO > pruebas.log 2>&1
+          RESULTADO=$?
+          # Resumen: cada prueba con su resultado y los fallos con el motivo.
+          grep -E "Test Case .*(passed|failed)|error:|Executed|TEST (SUCCEEDED|FAILED)" pruebas.log
+          if [ $RESULTADO -ne 0 ]; then
+            echo "::error::Alguna prueba ha fallado (o no compila). Últimas líneas:"
+            tail -60 pruebas.log
+          fi
+          exit $RESULTADO
