@@ -172,7 +172,7 @@ struct HuchasView: View {
         return HStack(spacing: 12) {
             Text(h.emoji)
                 .font(.title2)
-                .frame(width: 44, height: 44)
+                .cajaEscalable(44, relativoA: .title2)
                 .background(Tema.caja)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
@@ -234,7 +234,7 @@ struct DetalleHuchaView: View {
             Section {
                 VStack(spacing: 10) {
                     Text(h.emoji)
-                        .font(.system(size: 54))
+                        .letraEscalable(54)
                     Antetitulo(texto: "Lleváis ahorrado")
                     Text(r.ahorrado.formatoDivisa())
                         .font(.cifra(.largeTitle))

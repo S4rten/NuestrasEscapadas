@@ -568,37 +568,6 @@ final class BuscadorCercano: ObservableObject {
     }
 }
 
-// MARK: - Botón en el Plan de hoy
-
-struct SeccionBotonYAhoraQue: View {
-    @Binding var hoja: HojaDetalle?
-
-    var body: some View {
-        Section {
-            Button {
-                hoja = .yAhoraQue
-            } label: {
-                HStack(spacing: 12) {
-                    Text("🎲")
-                        .font(.title2)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("¿Y ahora qué?")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.primary)
-                        Text("Sitios cerca de vosotros que no tenéis ni en la lista ni en el plan")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.bold())
-                        .foregroundStyle(.tertiary)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Ventana
 
 struct YAhoraQueView: View {
@@ -662,10 +631,9 @@ struct YAhoraQueView: View {
                             sorprender(candidatos)
                         } label: {
                             Label(girando ? "Girando…" : "Sorpréndeme", systemImage: "die.face.5.fill")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        // El mismo botón principal que en Deseos: cápsula coral.
+                        .buttonStyle(EstiloBotonPrincipal())
                         .disabled(candidatos.isEmpty || girando)
                     }
 
@@ -685,24 +653,24 @@ struct YAhoraQueView: View {
                                 ProgressView()
                                 Text("Buscando sitios cerca…")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                             }
                         } else if candidatos.isEmpty {
                             Text(buscador.sitios.isEmpty
                                  ? "No se ha encontrado nada. Probad con más distancia o tocad ↻."
                                  : "Todo lo de cerca ya lo tenéis en la lista o en el plan. Probad con más distancia.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                         ForEach(candidatos.prefix(30)) { s in
                             fila(s)
                         }
                     } header: {
                         if !candidatos.isEmpty {
-                            Text("\(candidatos.count) \(candidatos.count == 1 ? "sitio nuevo" : "sitios nuevos") · lo que mejor pega ahora, arriba")
+                            CabeceraSeccion(titulo: "\(candidatos.count) \(candidatos.count == 1 ? "sitio nuevo" : "sitios nuevos")")
                         }
                     } footer: {
-                        Text("Solo salen sitios que no tenéis ni en la lista de ideas, ni en el plan de ningún día, ni en las entradas. Desliza uno para descartarlo. Datos de Apple Maps y Wikipedia.")
+                        Text("Arriba, lo que mejor pega ahora. Solo salen sitios que no tenéis ni en la lista de ideas, ni en el plan de ningún día, ni en las entradas. Desliza uno para descartarlo. Datos de Apple Maps y Wikipedia.")
                     }
                 }
                 .onChange(of: elegido?.id) { _, nuevo in
@@ -710,6 +678,7 @@ struct YAhoraQueView: View {
                     withAnimation { proxy.scrollTo("elegido", anchor: .top) }
                 }
             }
+            .fondoPapel()
             .navigationTitle("¿Y ahora qué?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -747,11 +716,11 @@ struct YAhoraQueView: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(contexto.joined(separator: " · "))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
             if let aviso = buscador.aviso {
                 Text(aviso)
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Tema.ambar)
             }
         }
     }
@@ -796,8 +765,8 @@ struct YAhoraQueView: View {
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(activo ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
-                .foregroundStyle(activo ? Color.white : Color.primary)
+                .background(activo ? Tema.coral : Tema.caja)
+                .foregroundStyle(activo ? Color.white : Tema.tinta)
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -810,20 +779,22 @@ struct YAhoraQueView: View {
             HStack(spacing: 10) {
                 Text(s.emoji)
                     .font(.title3)
+                    .cajaEscalable(36, relativoA: .title3)
+                    .background(Tema.caja, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.nombre)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .font(.titular(.subheadline))
+                        .foregroundStyle(Tema.tinta)
                         .lineLimit(1)
                     Text(s.resumen.isEmpty ? s.textoDistancia : "\(s.textoDistancia) · \(s.resumen)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if elegido?.id == s.id {
                     Image(systemName: "checkmark")
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tema.coral)
                 }
             }
         }
@@ -902,28 +873,29 @@ struct TarjetaSitioCercano: View {
                         if let imagen = fase.image {
                             imagen.resizable().scaledToFill()
                         } else {
-                            Color(uiColor: .tertiarySystemFill)
+                            Tema.caja
                         }
                     }
                     .frame(width: 76, height: 76)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
                     Text(sitio.emoji)
-                        .font(.system(size: 42))
+                        .font(.system(size: 42))   // fijo: ocupa el hueco de la foto, que no crece
                         .frame(width: 76, height: 76)
-                        .background(Color.accentColor.opacity(0.12))
+                        .background(Tema.coralSuave)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(sitio.nombre)
-                        .font(.title3.bold())
+                        .font(.titular(.title3))
+                        .foregroundStyle(Tema.tinta)
                         .lineLimit(2)
                     Text("\(sitio.tipo.emoji) \(sitio.tipo.nombre)")
                         .font(.caption.bold())
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tema.coral)
                     Text(textoTrayecto)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
 
@@ -931,13 +903,13 @@ struct TarjetaSitioCercano: View {
                 if !sitio.resumen.isEmpty {
                     Text(sitio.resumen)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(4)
                 }
                 if !sitio.direccion.isEmpty {
                     Text("📍 \(sitio.direccion)")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 HStack(spacing: 8) {
                     BotonComoLlegar(
@@ -977,7 +949,7 @@ struct TarjetaSitioCercano: View {
                 if let hecho = hecho {
                     Text(hecho)
                         .font(.caption.bold())
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Tema.salvia)
                 }
             }
         }

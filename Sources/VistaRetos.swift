@@ -120,7 +120,7 @@ struct FilaReto: View {
                 Image(systemName: "camera")
                     .font(.title3)
                     .foregroundStyle(Tema.coral)
-                    .frame(width: 48, height: 48)
+                    .cajaEscalable(48, relativoA: .title3)
                     .background(Tema.caja, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
@@ -213,6 +213,11 @@ struct MiniaturaReto: View {
                 Image(uiImage: imagen)
                     .resizable()
                     .scaledToFill()
+            } else if almacen.fotosSinDatos.contains(reto.claveFoto) {
+                // Se borró de la nube para liberar espacio: está en la copia de Archivos.
+                Image(systemName: "archivebox")
+                    .foregroundStyle(Tema.tintaSuave)
+                    .accessibilityLabel("Foto guardada en una copia de seguridad")
             } else {
                 ProgressView()
             }
@@ -285,6 +290,12 @@ struct VisorFotoReto: View {
                         .resizable()
                         .scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                } else if reto.completado && almacen.fotosSinDatos.contains(reto.claveFoto) {
+                    ContentUnavailableView(
+                        "La foto ya no está en la nube",
+                        systemImage: "archivebox",
+                        description: Text("Se guardó en una copia de seguridad en Archivos para liberar espacio. Para volver a verla aquí: Ajustes › Copia de seguridad › Restaurar desde una copia.")
+                    )
                 } else if reto.completado {
                     ProgressView("Descargando foto…")
                 } else {

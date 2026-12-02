@@ -299,7 +299,7 @@ struct DeseosView: View {
             if let d = elegido {
                 VStack(spacing: 10) {
                     Text(d.categoria.emoji)
-                        .font(.system(size: 54))
+                        .letraEscalable(54)
                     Text(d.titulo)
                         .font(.titular(.title2))
                         .foregroundStyle(Tema.tinta)
@@ -355,7 +355,7 @@ struct DeseosView: View {
                 } label: {
                     Text(categoriaNueva.emoji)
                         .font(.title2)
-                        .frame(width: 40, height: 40)
+                        .cajaEscalable(40, relativoA: .title2)
                         .background(Tema.caja)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
@@ -421,7 +421,7 @@ struct DeseosView: View {
         return HStack(alignment: .top, spacing: 12) {
             Text(d.categoria.emoji)
                 .font(.title2)
-                .frame(width: 40, height: 40)
+                .cajaEscalable(40, relativoA: .title2)
                 .background(Tema.caja)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -501,7 +501,7 @@ struct DeseosView: View {
         HStack(spacing: 12) {
             Text(d.categoria.emoji)
                 .font(.title3)
-                .frame(width: 36, height: 36)
+                .cajaEscalable(36, relativoA: .title3)
                 .background(Tema.caja)
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
@@ -584,16 +584,38 @@ struct DeseosView: View {
     }
 
     private func sorteoPonderado(_ lista: [Deseo]) -> Deseo? {
-        // 👎👎 = 1 papeleta · sin votos = 3 · 👍👍 = 5
-        let pesos = lista.map { max(1, 3 + puntuacion($0.votos)) }
+        SorteoDeseos.elegir(lista)
+    }
+}
+
+// ============================================================================
+// SORTEO PONDERADO (aparte de la vista para poder probarlo en Tests/)
+// ============================================================================
+
+enum SorteoDeseos {
+    /// Papeletas de cada deseo: 👎👎 = 1 · sin votos = 3 · 👍👍 = 5 (nunca menos de 1).
+    static func papeletas(_ d: Deseo) -> Int {
+        max(1, 3 + puntuacion(d.votos))
+    }
+
+    /// Elige un deseo: cuantas más papeletas, más fácil que salga.
+    static func elegir<G: RandomNumberGenerator>(_ lista: [Deseo], usando generador: inout G) -> Deseo? {
+        guard !lista.isEmpty else { return nil }
+        let pesos = lista.map { papeletas($0) }
         let total = pesos.reduce(0, +)
-        guard total > 0 else { return lista.randomElement() }
-        var tirada = Int.random(in: 0..<total)
+        guard total > 0 else { return lista.randomElement(using: &generador) }
+        var tirada = Int.random(in: 0..<total, using: &generador)
         for (i, peso) in pesos.enumerated() {
             if tirada < peso { return lista[i] }
             tirada -= peso
         }
         return lista.last
+    }
+
+    /// Igual, con el azar normal del iPhone.
+    static func elegir(_ lista: [Deseo]) -> Deseo? {
+        var generador = SystemRandomNumberGenerator()
+        return elegir(lista, usando: &generador)
     }
 }
 

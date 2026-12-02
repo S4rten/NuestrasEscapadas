@@ -31,7 +31,7 @@ struct FechasEspecialesView: View {
                     } label: {
                         Text(emoji)
                             .font(.title2)
-                            .frame(width: 40, height: 40)
+                            .cajaEscalable(40, relativoA: .title2)
                             .background(Tema.caja)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
@@ -96,7 +96,7 @@ struct FilaFechaEspecial: View {
         HStack(spacing: 12) {
             Text(fecha.emoji)
                 .font(.title2)
-                .frame(width: 40, height: 40)
+                .cajaEscalable(40, relativoA: .title2)
                 .background(Tema.caja)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
@@ -153,8 +153,8 @@ struct TarjetaFechaEspecial: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     Text(f.emoji)
-                        .font(.system(size: 28))
-                        .frame(width: 52, height: 52)
+                        .letraEscalable(28)
+                        .cajaEscalable(52, relativoA: .largeTitle)
                         .background(Tema.coralSuave, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Antetitulo(texto: "Fecha especial", color: Tema.coral)

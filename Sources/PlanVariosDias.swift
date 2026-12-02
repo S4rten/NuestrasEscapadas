@@ -147,8 +147,8 @@ struct SelectorVariosDias: View {
         .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 7)
-        .background(marcado ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
-        .foregroundStyle(marcado ? Color.white : Color.primary)
+        .background(marcado ? Tema.coral : Tema.caja)
+        .foregroundStyle(marcado ? Color.white : Tema.tinta)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

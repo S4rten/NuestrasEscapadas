@@ -35,8 +35,8 @@ enum NivelRevision: Int, CaseIterable, Identifiable {
     var color: Color {
         switch self {
         case .importante: return .red
-        case .revisar: return .orange
-        case .info: return .blue
+        case .revisar: return Tema.ambar
+        case .info: return Tema.marino
         }
     }
 
@@ -655,7 +655,7 @@ struct TarjetaRevision: View {
                                     .foregroundStyle(.primary)
                                 Text(importantes.prefix(2).map { $0.titulo }.joined(separator: " · "))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 0)
@@ -720,13 +720,13 @@ struct RevisionViajeView: View {
                         ForEach(resultado.correctos, id: \.self) { texto in
                             HStack(spacing: 8) {
                                 Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
+                                    .foregroundStyle(Tema.salvia)
                                 Text(texto)
                                     .font(.subheadline)
                             }
                         }
                     } header: {
-                        Text("Comprobado y en orden")
+                        CabeceraSeccion(titulo: "Comprobado y en orden")
                     }
                 }
 
@@ -742,6 +742,7 @@ struct RevisionViajeView: View {
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle("Revisión del viaje")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -760,24 +761,25 @@ struct RevisionViajeView: View {
         let info = visibles.filter { $0.nivel == .info }.count
         HStack(spacing: 14) {
             Text(importantes > 0 ? "🚨" : (paraRevisar > 0 ? "🧐" : "✅"))
-                .font(.system(size: 44))
+                .letraEscalable(44)
             VStack(alignment: .leading, spacing: 3) {
                 Text(importantes > 0
                      ? "\(importantes) \(importantes == 1 ? "cosa importante" : "cosas importantes")"
                      : (paraRevisar > 0 ? "Casi todo listo" : "¡Todo en orden!"))
-                    .font(.headline)
+                    .font(.titular(.headline))
+                    .foregroundStyle(Tema.tinta)
                 if escapada.yaVivida {
                     Text("Este viaje ya pasó: la revisión sirve sobre todo antes y durante el viaje.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 } else if importantes + paraRevisar + info == 0 {
                     Text("He repasado reservas, horarios, planes, tiempo, billetes y presupuesto.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 } else {
                     Text("\(paraRevisar) para revisar · \(info) para que lo sepáis")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
         }
@@ -793,7 +795,7 @@ struct RevisionViajeView: View {
                         .font(.subheadline.weight(.semibold))
                     Text(p.detalle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
             HStack(spacing: 12) {
@@ -812,7 +814,7 @@ struct RevisionViajeView: View {
                 } label: {
                     Text(ignorado ? "Volver a mostrar" : "Ignorar")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 .buttonStyle(.borderless)
             }

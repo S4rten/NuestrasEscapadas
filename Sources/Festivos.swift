@@ -170,7 +170,7 @@ struct FilaFestivoDia: View {
                          ? "Solo en algunas regiones (\(f.localName)). Mirad si afecta a vuestra zona."
                          : "\(f.localName). Muchos museos, tiendas y oficinas pueden cerrar o abrir con otro horario.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
         }
@@ -195,7 +195,7 @@ struct FilaFestivosViaje: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Festivos durante el viaje")
                             .font(.caption.bold())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                         ForEach(lista, id: \.dia) { item in
                             Text("Día \(item.dia) (\(escapada.fechaParaDia(item.dia).formatted(.dateTime.day().month(.abbreviated)))): \(item.festivo.nombre)\(item.festivo.regional ? " · regional" : "")")
                                 .font(.subheadline)

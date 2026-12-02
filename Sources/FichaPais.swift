@@ -121,7 +121,7 @@ struct SeccionFichaPais: View {
                     HStack(spacing: 12) {
                         Text(Paises.bandera(iso))
                             .font(.title2)
-                            .frame(width: 44, height: 44)
+                            .cajaEscalable(44, relativoA: .title2)
                             .background(Tema.caja, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Ficha de \(Paises.nombre(iso))")

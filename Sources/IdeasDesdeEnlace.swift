@@ -660,13 +660,13 @@ struct IdeaDesdeEnlaceView: View {
                 Text(fuente.emoji)
                     .font(.largeTitle)
                     .frame(width: 70, height: 92)
-                    .background(Color(uiColor: .tertiarySystemFill))
+                    .background(Tema.caja)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(fuente.rawValue)
                     .font(.caption.bold())
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Tema.coral)
                 if leyendo {
                     HStack(spacing: 8) {
                         ProgressView()

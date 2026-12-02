@@ -295,7 +295,7 @@ struct BloqueExteriores: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Recomendaciones de Exteriores")
                             .font(.caption.bold())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                         if !ficha.actualizacion.isEmpty {
                             Text("Actualizadas el \(ficha.actualizacion)")
                                 .font(.subheadline)
@@ -303,7 +303,7 @@ struct BloqueExteriores: View {
                         if Exteriores.cambioTrasPlanear(ficha, escapada: escapada) {
                             Text("🆕 Han cambiado después de planear el viaje: echadles un vistazo.")
                                 .font(.caption.bold())
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Tema.ambar)
                         }
                     }
                 }
@@ -344,13 +344,13 @@ struct BloqueExteriores: View {
                 ProgressView()
                 Text(ficha == nil ? "Consultando exteriores.gob.es…" : "Buscando cambios en exteriores.gob.es…")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         } else if let error = servicio.errores[iso] {
             VStack(alignment: .leading, spacing: 4) {
                 Text(error)
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Tema.ambar)
                 Button("Volver a consultar") {
                     Task { await servicio.actualizarSiHaceFalta(iso, forzar: true) }
                 }
@@ -390,13 +390,16 @@ struct DetalleExterioresView: View {
             }
 
             ForEach(info.secciones) { s in
-                Section(s.titulo) {
+                Section {
                     Text(s.texto)
                         .font(.subheadline)
                         .textSelection(.enabled)
+                } header: {
+                    CabeceraSeccion(titulo: s.titulo)
                 }
             }
         }
+        .fondoPapel()
         .navigationTitle("\(Paises.bandera(iso)) \(info.pais)")
         .navigationBarTitleDisplayMode(.inline)
     }

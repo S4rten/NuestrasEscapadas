@@ -164,8 +164,8 @@ struct SeccionGastosPorDia: View {
         } footer: {
             if mediaDiaria > 0 {
                 Text(totalReservas > 0
-                     ? "En naranja, los días que superan el presupuesto medio por día (\(mediaDiaria.formatoDivisa()), descontadas las reservas)."
-                     : "En naranja, los días que superan el presupuesto medio por día (\(mediaDiaria.formatoDivisa())).")
+                     ? "En ámbar, los días que superan el presupuesto medio por día (\(mediaDiaria.formatoDivisa()), descontadas las reservas)."
+                     : "En ámbar, los días que superan el presupuesto medio por día (\(mediaDiaria.formatoDivisa())).")
             }
         }
     }

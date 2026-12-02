@@ -360,16 +360,16 @@ struct FilaHorarioPlan: View {
                     if let aviso = avisoHora(tramos) {
                         Text("⚠️ \(aviso)")
                             .font(.caption2.bold())
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     } else {
                         Text("🕐 \(HorarioOSM.textoAbierto(tramos))")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 case .desconocido:
                     Text("🕐 \(HorarioOSM.traducir(h.horario))")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(2)
                 }
             }

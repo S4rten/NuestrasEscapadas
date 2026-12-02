@@ -207,7 +207,7 @@ struct CampoUbicacionPlan: View {
                             if !sugerencia.subtitle.isEmpty {
                                 Text(sugerencia.subtitle)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                                     .lineLimit(1)
                             }
                         }
@@ -221,7 +221,7 @@ struct CampoUbicacionPlan: View {
                 ProgressView()
                 Text("Buscando el sitio en el mapa…")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         }
 
@@ -231,11 +231,11 @@ struct CampoUbicacionPlan: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Label(lugar.nombre, systemImage: "mappin.and.ellipse")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Tema.salvia)
                         if !lugar.direccion.isEmpty {
                             Text(lugar.direccion)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     }
                     Spacer()
@@ -244,7 +244,7 @@ struct CampoUbicacionPlan: View {
                         texto = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Quitar la ubicación")
@@ -252,7 +252,7 @@ struct CampoUbicacionPlan: View {
                 MiniMapaLugar(lugar: $elegida)
                 Text("Toca el mapa para afinar el punto exacto.")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             .padding(.vertical, 2)
         }

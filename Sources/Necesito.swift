@@ -220,46 +220,6 @@ final class BuscadorNecesario: ObservableObject {
 }
 
 // ============================================================================
-// BOTONES EN EL PLAN DE HOY
-// ============================================================================
-
-struct SeccionBotonNecesito: View {
-    @Binding var hoja: HojaDetalle?
-
-    var body: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Necesito…")
-                    .font(.subheadline.bold())
-                HStack(spacing: 8) {
-                    ForEach(CosaNecesaria.allCases) { cosa in
-                        Button {
-                            hoja = .necesito(cosa.rawValue)
-                        } label: {
-                            VStack(spacing: 2) {
-                                Text(cosa.emoji)
-                                    .font(.title3)
-                                Text(cosa.corto)
-                                    .font(.caption2)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                            .background(Color(uiColor: .tertiarySystemFill))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-}
-
-// ============================================================================
 // VENTANA
 // ============================================================================
 
@@ -293,7 +253,7 @@ struct NecesitoView: View {
                     Section {
                         Text(aviso)
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     }
                 }
 
@@ -303,16 +263,17 @@ struct NecesitoView: View {
                             ProgressView()
                             Text("Buscando cerca…")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     }
                     ForEach(buscador.sitios) { s in
                         fila(s)
                     }
                 } header: {
-                    Text("\(cosa.emoji) \(cosa.nombre) · lo más cerca")
+                    CabeceraSeccion(titulo: "\(cosa.emoji) \(cosa.nombre) · lo más cerca")
                 }
             }
+            .fondoPapel()
             .navigationTitle("Necesito…")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -348,14 +309,15 @@ struct NecesitoView: View {
     private func fila(_ s: SitioNecesario) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(s.nombre)
-                .font(.subheadline.weight(.semibold))
+                .font(.titular(.headline))
+                .foregroundStyle(Tema.tinta)
             Text(s.detalle.isEmpty ? s.textoDistancia : "\(s.textoDistancia) · \(s.detalle)")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
             if !s.direccion.isEmpty {
                 Text(s.direccion)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(1)
             }
             HStack(spacing: 8) {

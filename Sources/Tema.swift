@@ -424,3 +424,44 @@ extension Escapada {
         return "\(fechaInicio.formatted(.dateTime.day().month(.abbreviated))) – \(fin)"
     }
 }
+
+// MARK: - Letra grande (Dynamic Type)
+
+/// Caja cuadrada (para un emoji o un icono) que crece con la letra grande del iPhone,
+/// igual que el emoji de dentro: así no se sale ni se corta.
+struct CajaEscalable: ViewModifier {
+    @ScaledMetric private var lado: CGFloat
+
+    init(lado: CGFloat, relativoA estilo: Font.TextStyle) {
+        _lado = ScaledMetric(wrappedValue: lado, relativeTo: estilo)
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(width: lado, height: lado)
+    }
+}
+
+/// Un tamaño de letra fijo (los emojis grandes) que también crece con la letra grande.
+struct LetraEscalable: ViewModifier {
+    @ScaledMetric private var tamano: CGFloat
+
+    init(tamano: CGFloat, relativoA estilo: Font.TextStyle) {
+        _tamano = ScaledMetric(wrappedValue: tamano, relativeTo: estilo)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: tamano))
+    }
+}
+
+extension View {
+    /// Como `.frame(width: lado, height: lado)`, pero crece con la letra grande.
+    func cajaEscalable(_ lado: CGFloat, relativoA estilo: Font.TextStyle = .body) -> some View {
+        modifier(CajaEscalable(lado: lado, relativoA: estilo))
+    }
+
+    /// Como `.font(.system(size: tamano))`, pero crece con la letra grande.
+    func letraEscalable(_ tamano: CGFloat, relativoA estilo: Font.TextStyle = .largeTitle) -> some View {
+        modifier(LetraEscalable(tamano: tamano, relativoA: estilo))
+    }
+}

@@ -169,6 +169,7 @@ struct SeccionEspacioNube: View {
     @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @ObservedObject private var espacio = EspacioNube.compartido
+    @State private var liberando = false
 
     var body: some View {
         Section {
@@ -193,6 +194,21 @@ struct SeccionEspacioNube: View {
                     Text("⚠️ Queda poco: cuando se llene, la nube dejará de guardar cosas nuevas. Borrad fotos de retos o billetes de viajes que ya pasaron (una copia de seguridad con imágenes los guarda antes en Archivos).")
                         .font(.caption)
                         .foregroundStyle(.red)
+                }
+                // Fotos y billetes de viajes de hace más de un año: se ofrecen para liberar espacio.
+                let liberables = almacen.imagenesLiberables()
+                let cuantas = liberables.retos.count + liberables.billetes.count
+                if cuantas > 0 {
+                    Button {
+                        liberando = true
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("Liberar espacio", systemImage: "archivebox")
+                            Text("\(cuantas) \(cuantas == 1 ? "imagen" : "imágenes") de viajes de hace más de un año: se guardan en Archivos y se quitan de la nube.")
+                                .font(.caption)
+                                .foregroundStyle(Tema.tintaSuave)
+                        }
+                    }
                 }
                 if m.estimadas > 0 {
                     Text("\(m.estimadas) \(m.estimadas == 1 ? "imagen no se ha visto" : "imágenes no se han visto") nunca en este iPhone: se cuentan con el tamaño medio de las demás.")
@@ -224,6 +240,9 @@ struct SeccionEspacioNube: View {
             Text("Firebase gratis guarda hasta 1 GB para los dos. Se calcula en este iPhone, sin gastar datos, y es aproximado.")
         }
         .task { await espacio.medirSiHaceFalta(codigo: sesion.codigo, almacen: almacen) }
+        .sheet(isPresented: $liberando) {
+            LiberarEspacioView()
+        }
     }
 
     private func fila(_ titulo: String, detalle: String, bytes: Double) -> some View {

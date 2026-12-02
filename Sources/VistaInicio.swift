@@ -31,7 +31,7 @@ struct InicioView: View {
                                 HStack(spacing: 6) {
                                     Circle()
                                         // Verde solo si la nube ha contestado; rojo si algo la bloquea.
-                                        .fill(almacen.nubeConProblemas ? Color.red : (almacen.nubeAlDia && red.hayConexion ? Color.green : Color.orange))
+                                        .fill(almacen.nubeConProblemas ? Color.red : (almacen.nubeAlDia && red.hayConexion ? Tema.salvia : Tema.ambar))
                                         .frame(width: 8, height: 8)
                                     Text(sesion.miNombre)
                                         .font(.caption.bold())
@@ -113,6 +113,8 @@ struct ProximasView: View {
     @EnvironmentObject var sesion: Sesion
     @Binding var mostrandoNueva: Bool
     @State private var nuevaConFecha: FechaParaNueva? = nil
+    /// Para la transición zoom de la tarjeta a la ficha (iOS 18; TransicionZoom.swift).
+    @Namespace private var zoom
 
     private var proximas: [Escapada] {
         almacen.escapadas
@@ -148,6 +150,7 @@ struct ProximasView: View {
                 if let hoy = enCurso {
                     NavigationLink(value: hoy.id) {
                         TarjetaHoy(escapada: hoy)
+                            .origenZoom(hoy.id, en: zoom)
                     }
                     .buttonStyle(.plain)
                 }
@@ -162,6 +165,7 @@ struct ProximasView: View {
                 if let primera = restantes.first {
                     NavigationLink(value: primera.id) {
                         TarjetaCuentaAtras(escapada: primera)
+                            .origenZoom(primera.id, en: zoom)
                     }
                     .buttonStyle(.plain)
 
@@ -175,6 +179,7 @@ struct ProximasView: View {
                             ForEach(siguientes) { escapada in
                                 NavigationLink(value: escapada.id) {
                                     FilaEscapada(escapada: escapada)
+                                        .origenZoom(escapada.id, en: zoom)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -207,6 +212,7 @@ struct ProximasView: View {
         .background(Tema.papel)
         .navigationDestination(for: String.self) { id in
             DetalleEscapadaView(escapadaId: id)
+                .destinoZoom(id, en: zoom)
         }
         .sheet(item: $nuevaConFecha) { f in
             NuevaEscapadaView(existente: nil, fechaSugerida: f.fecha)
@@ -264,7 +270,7 @@ struct TarjetaCuentaAtras: View {
                         Image(systemName: "lock.fill")
                             .font(.subheadline)
                             .foregroundStyle(Tema.coral)
-                            .frame(width: 34, height: 34)
+                            .cajaEscalable(34, relativoA: .subheadline)
                             .background(Tema.coralSuave, in: Circle())
                         Text(textoPista)
                             .font(.subheadline)

@@ -297,7 +297,7 @@ struct ParadasCaminoView: View {
                     Section {
                         Text(aviso)
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     }
                 }
 
@@ -310,14 +310,14 @@ struct ParadasCaminoView: View {
                                      ? "Mirando la ruta… (\(buscador.hechos) de \(buscador.total) tramos)"
                                      : "Trazando la ruta…")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                             }
                         }
                         ForEach(buscador.paradas) { p in
                             fila(p)
                         }
                     } header: {
-                        Text(buscador.resumenRuta.isEmpty ? "Paradas" : "Ruta: \(buscador.resumenRuta)")
+                        CabeceraSeccion(titulo: buscador.resumenRuta.isEmpty ? "Paradas" : "Ruta: \(buscador.resumenRuta)")
                     } footer: {
                         if !buscador.paradas.isEmpty {
                             Text("Sitios con artículo en Wikipedia cerca de la carretera, en el orden del camino. El desvío es aproximado (ida y vuelta a la ruta).")
@@ -325,6 +325,7 @@ struct ParadasCaminoView: View {
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle("Paradas por el camino")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -379,7 +380,7 @@ struct ParadasCaminoView: View {
                                 if !s.subtitle.isEmpty {
                                     Text(s.subtitle)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Tema.tintaSuave)
                                         .lineLimit(1)
                                 }
                             }
@@ -466,15 +467,16 @@ struct ParadasCaminoView: View {
                     .font(.title)
             }
             .frame(width: 56, height: 56)
-            .background(Color(uiColor: .tertiarySystemFill))
+            .background(Tema.caja)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(p.emoji) \(p.nombre)")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.titular(.subheadline))
+                    .foregroundStyle(Tema.tinta)
                 Text("Hacia el km \(Int(p.kmDesdeSalida.rounded())) · desvío de unos \(max(1, Int((p.desvioKm * 2).rounded()))) km")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 if !p.resumen.isEmpty {
                     Text(p.resumen)
                         .font(.caption)

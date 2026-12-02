@@ -83,8 +83,9 @@ struct DocumentoCopia: FileDocument {
 }
 
 extension Almacen {
-    /// Reúne todo el espacio. Con `conImagenes` descarga también las fotos y billetes.
-    func crearCopia(codigo: String, conImagenes: Bool) async -> CopiaSeguridad {
+    /// Reúne todo el espacio. Con `conImagenes` descarga también las fotos y billetes
+    /// (con `soloImagenesDe`, solo las de esos viajes: para liberar espacio).
+    func crearCopia(codigo: String, conImagenes: Bool, soloImagenesDe viajes: Set<String>? = nil) async -> CopiaSeguridad {
         var c = CopiaSeguridad()
         c.codigo = codigo
         c.escapadas = escapadas
@@ -107,10 +108,10 @@ extension Almacen {
         c.regalos = regalos
         c.coches = coches
         if conImagenes {
-            for r in retos where r.completado {
+            for r in retos where r.completado && (viajes?.contains(r.escapadaId) ?? true) {
                 if let datos = await descargarDatos(.fotos, id: r.id) { c.fotos[r.id] = datos }
             }
-            for b in billetes {
+            for b in billetes where viajes?.contains(b.escapadaId) ?? true {
                 if let datos = await descargarDatos(.billetesDatos, id: b.id) { c.imagenesBilletes[b.id] = datos }
             }
         }
@@ -236,9 +237,18 @@ struct SeccionCopiaSeguridad: View {
             Button("Recuperar lo que falte") {
                 if let c = copiaLeida {
                     let n = almacen.restaurar(c)
-                    mensaje = n == 0
-                        ? "No faltaba nada: todo lo de la copia ya estaba en la app."
-                        : "Recuperados \(n) \(n == 1 ? "elemento" : "elementos")."
+                    Task {
+                        // Fotos de retos borradas de la nube para liberar espacio (el reto sigue en la app).
+                        let fotos = c.fotos.isEmpty ? 0 : await almacen.recuperarFotosQueFaltan(c)
+                        if n == 0 && fotos == 0 {
+                            mensaje = "No faltaba nada: todo lo de la copia ya estaba en la app."
+                        } else {
+                            var partes: [String] = []
+                            if n > 0 { partes.append("\(n) \(n == 1 ? "elemento" : "elementos")") }
+                            if fotos > 0 { partes.append("\(fotos) \(fotos == 1 ? "foto de reto" : "fotos de retos")") }
+                            mensaje = "Recuperados " + partes.joined(separator: " y ") + "."
+                        }
+                    }
                 }
                 copiaLeida = nil
             }

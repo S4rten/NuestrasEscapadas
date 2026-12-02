@@ -226,7 +226,7 @@ struct SeccionEscanearTicket: View {
                     ProgressView()
                     Text("Un momento…")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
         } footer: {

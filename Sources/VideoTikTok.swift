@@ -772,14 +772,14 @@ struct FilasVistoEnVideo: View {
                      ? "Etiqueta de ubicación (solo dice la ciudad o la zona)"
                      : (e.direccion.isEmpty ? "Etiqueta de ubicación" : e.direccion))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         }
         if !video.textosEnPantalla.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 Label("Texto en pantalla", systemImage: "textformat")
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Text(video.textosEnPantalla.map { $0.replacingOccurrences(of: "\n", with: " ") }.joined(separator: " · "))
                     .font(.caption)
                     .lineLimit(6)
@@ -789,17 +789,17 @@ struct FilasVistoEnVideo: View {
             DisclosureGroup(isExpanded: $verTranscripcion) {
                 Text(video.transcripcion)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             } label: {
                 Label("Lo que se dice", systemImage: "waveform")
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         }
         if video.etiqueta == nil && video.textosEnPantalla.isEmpty && video.transcripcion.isEmpty {
             Text("Este vídeo no tiene etiqueta de ubicación, ni texto puesto con TikTok, ni subtítulos: solo se ha podido leer la descripción.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
         }
     }
 }

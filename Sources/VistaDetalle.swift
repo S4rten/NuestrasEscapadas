@@ -54,6 +54,7 @@ enum HojaDetalle: Identifiable {
     case fotosCoche(CocheAlquiler)          // fotos del coche al recogerlo y devolverlo
     case paradas                            // paradas por el camino en coche (ParadasCamino.swift)
     case necesito(String)                   // baño, farmacia, cajero… más cerca (Necesito.swift)
+    case revista                            // la revista del viaje en imagen o PDF (RevistaViaje.swift)
 
     var id: String {
         switch self {
@@ -79,6 +80,7 @@ enum HojaDetalle: Identifiable {
         case .fotosCoche(let c): return "fotosCoche-\(c.id)"
         case .paradas: return "paradas"
         case .necesito(let cosa): return "necesito-\(cosa)"
+        case .revista: return "revista"
         }
     }
 }
@@ -202,6 +204,12 @@ struct DetalleEscapadaView: View {
                             hoja = .itinerario
                         } label: {
                             Label("Itinerario para la familia", systemImage: "paperplane")
+                        }
+                        // Portada de revista con el resumen del viaje (RevistaViaje.swift).
+                        Button {
+                            hoja = .revista
+                        } label: {
+                            Label("La revista del viaje", systemImage: "newspaper")
                         }
                         Divider()
                         Button(role: .destructive) {
@@ -361,6 +369,8 @@ struct DetalleEscapadaView: View {
             ParadasCaminoView(escapada: e)
         case .necesito(let cosa):
             NecesitoView(escapada: e, inicial: CosaNecesaria(rawValue: cosa) ?? .bano)
+        case .revista:
+            RevistaViajeView(escapada: e)
         }
     }
 

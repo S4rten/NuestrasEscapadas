@@ -71,8 +71,8 @@ struct MenuAlPlan: View {
                 .font(.caption2.bold())
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .foregroundStyle(enPlan ? Color.green : Color.accentColor)
-                .background((enPlan ? Color.green : Color.accentColor).opacity(0.15))
+                .foregroundStyle(enPlan ? Tema.salvia : Tema.coral)
+                .background((enPlan ? Tema.salvia : Tema.coral).opacity(0.15))
                 .clipShape(Capsule())
         }
         .disabled(datos.nombre.isEmpty)

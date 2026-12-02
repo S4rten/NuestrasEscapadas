@@ -199,6 +199,9 @@ final class Almacen {
     }
     /// Fotos de retos ya descargadas, por `Reto.claveFoto`. Solo se bajan cuando se ven.
     private(set) var fotosDescargadas: [String: Data] = [:]
+    /// Fotos de retos que ya no están en la nube (se borraron para liberar espacio,
+    /// tras guardarlas en una copia): así no se quedan «cargando» para siempre.
+    private(set) var fotosSinDatos: Set<String> = []
     private(set) var miembros: [Miembro] = []
     private(set) var estado: EstadoNube = .desconectado
     private(set) var escapadasCargadas = false
@@ -553,6 +556,7 @@ final class Almacen {
         if nubeConfirmada { nubeConfirmada = false }
         if nubeSinRespuesta { nubeSinRespuesta = false }
         fotosDescargadas = [:]
+        fotosSinDatos = []
         fotosEnDescarga = []
         miembros = []
         escapadasCargadas = false
@@ -1197,17 +1201,103 @@ final class Almacen {
     func cargarFoto(de reto: Reto) {
         guard !codigo.isEmpty, reto.completado else { return }
         let clave = reto.claveFoto
-        guard fotosDescargadas[clave] == nil, !fotosEnDescarga.contains(clave) else { return }
+        guard fotosDescargadas[clave] == nil, !fotosEnDescarga.contains(clave), !fotosSinDatos.contains(clave) else { return }
         fotosEnDescarga.insert(clave)
-        referencia(.fotos, reto.id).getDocument { [weak self] snapshot, _ in
+        referencia(.fotos, reto.id).getDocument { [weak self] snapshot, error in
             let datos = snapshot?.data()?["datos"] as? Data
+            // Solo cuenta como «no está» si la nube contestó (sin conexión puede volver vacío).
+            let noEsta = error == nil && snapshot?.exists == false
             Task { @MainActor in
                 guard let self = self else { return }
                 self.fotosEnDescarga.remove(clave)
                 if let datos = datos {
                     self.fotosDescargadas[clave] = datos
+                } else if noEsta {
+                    self.fotosSinDatos.insert(clave)
                 }
             }
         }
+    }
+}
+
+// ============================================================================
+// LIBERAR ESPACIO: borrar de la nube las fotos y billetes de viajes viejos
+// (solo después de guardarlos en una copia en Archivos) y recuperarlos luego.
+// ============================================================================
+
+extension Almacen {
+    /// Viajes que terminaron hace más de un año.
+    func escapadasDeHaceMasDeUnAno(_ ahora: Date = Date()) -> [Escapada] {
+        let limite = ahora.sumando(dias: -365)
+        return escapadas.filter { $0.fechaFin < limite }.sorted { $0.fechaFin < $1.fechaFin }
+    }
+
+    /// Fotos de retos (hechos) y billetes de esos viajes: lo que se puede liberar.
+    func imagenesLiberables(_ ahora: Date = Date()) -> (retos: [Reto], billetes: [Billete]) {
+        let ids = Set(escapadasDeHaceMasDeUnAno(ahora).map { $0.id })
+        let r = retos.filter { $0.completado && ids.contains($0.escapadaId) && !fotosSinDatos.contains($0.claveFoto) }
+        let b = billetes.filter { ids.contains($0.escapadaId) }
+        return (r, b)
+    }
+
+    /// Borra de la nube SOLO las imágenes que están dentro de `copia` (la que ya se guardó en Archivos).
+    /// Los retos siguen como hechos (sin foto en la nube); los billetes se borran enteros.
+    /// Devuelve cuántas imágenes se han borrado.
+    func liberarEspacio(retos aBorrar: [Reto], billetes billetesABorrar: [Billete], copia: CopiaSeguridad) async -> Int {
+        guard !codigo.isEmpty else { return 0 }
+        var documentos: [DocumentReference] = []
+        var retosBorrados: [Reto] = []
+        var billetesBorrados: [Billete] = []
+        for r in aBorrar where copia.fotos[r.id] != nil {
+            documentos.append(referencia(.fotos, r.id))
+            retosBorrados.append(r)
+        }
+        for b in billetesABorrar where copia.imagenesBilletes[b.id] != nil {
+            documentos.append(referencia(.billetes, b.id))
+            documentos.append(referencia(.billetesDatos, b.id))
+            billetesBorrados.append(b)
+        }
+        // Firestore admite 500 operaciones por lote: se va de 400 en 400.
+        var inicio = 0
+        while inicio < documentos.count {
+            let lote = Firestore.firestore().batch()
+            for documento in documentos[inicio..<min(inicio + 400, documentos.count)] {
+                lote.deleteDocument(documento)
+            }
+            do {
+                try await lote.commit()
+            } catch {
+                registrarFallo(error, "liberar espacio")
+                return 0
+            }
+            inicio += 400
+        }
+        for r in retosBorrados {
+            fotosDescargadas[r.claveFoto] = nil
+            fotosSinDatos.insert(r.claveFoto)
+        }
+        for b in billetesBorrados { billetesDescargados[b.id] = nil }
+        return retosBorrados.count + billetesBorrados.count
+    }
+
+    /// Al restaurar una copia: vuelve a subir las fotos de retos que siguen en la app como hechos
+    /// (con la misma foto que en la copia) pero ya no están en la nube. Devuelve cuántas.
+    func recuperarFotosQueFaltan(_ c: CopiaSeguridad) async -> Int {
+        guard !codigo.isEmpty else { return 0 }
+        var n = 0
+        for copiado in c.retos {
+            guard let datos = c.fotos[copiado.id],
+                  let actual = retos.first(where: { $0.id == copiado.id }),
+                  actual.completado,
+                  actual.claveFoto == copiado.claveFoto,      // la misma foto (no una cambiada después)
+                  fotosDescargadas[actual.claveFoto] == nil else { continue }
+            guard let snapshot = try? await referencia(.fotos, actual.id).getDocument(source: .server),
+                  !snapshot.exists else { continue }
+            subirDatos(datos, a: .fotos, id: actual.id, escapadaId: actual.escapadaId)
+            fotosSinDatos.remove(actual.claveFoto)
+            fotosDescargadas[actual.claveFoto] = datos
+            n += 1
+        }
+        return n
     }
 }

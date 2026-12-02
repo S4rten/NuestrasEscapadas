@@ -136,15 +136,15 @@ struct FilaTrayecto: View {
                     let enMetro = metroUtil(r, trayectos.transporte(a, b))
                     Image(systemName: r.enCoche ? "car.fill" : "figure.walk")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     Text("\(r.aproximado ? "≈ " : "")\(r.minutos) min · \(r.textoDistancia)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     // Metro, bus o tranvía (si Apple Maps lo sabe y compensa).
                     if let t = enMetro {
                         Text("· 🚇 \(t.minutos) min")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     Spacer(minLength: 4)
                     aviso(r, transporte: enMetro)
@@ -194,12 +194,12 @@ struct FilaTrayecto: View {
             } else if r.minutos >= hueco {
                 Text("🚇 Mejor en metro o bus")
                     .font(.caption2.bold())
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Tema.ambar)
                     .help("\(r.enCoche ? "En coche" : "Andando") no da tiempo; en transporte público sí.")
             } else if hueco - mejor < 20 {
                 Text("⏱️ Vais justos")
                     .font(.caption2.bold())
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Tema.ambar)
             }
         }
     }

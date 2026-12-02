@@ -100,7 +100,7 @@ final class ContenedorMapaGoogle: UIView {
         if puntos.count > 1 {
             let linea = GMSPolyline(path: ruta)
             linea.strokeWidth = 3
-            linea.strokeColor = UIColor(Color.accentColor).withAlphaComponent(0.7)
+            linea.strokeColor = Tema.ColorUI.coral.withAlphaComponent(0.7)
             linea.map = mapa
         }
 
@@ -131,7 +131,7 @@ final class ContenedorMapaGoogle: UIView {
     /// Círculo con el número del plan (verde si ya está hecho), como en el mapa de Apple.
     private static func icono(numero: Int, completada: Bool) -> UIImage {
         let lado: CGFloat = 28
-        let relleno = completada ? UIColor.systemGreen : UIColor(Color.accentColor)
+        let relleno = completada ? Tema.ColorUI.salvia : Tema.ColorUI.coral
         return UIGraphicsImageRenderer(size: CGSize(width: lado, height: lado)).image { _ in
             let circulo = UIBezierPath(ovalIn: CGRect(x: 1.5, y: 1.5, width: lado - 3, height: lado - 3))
             relleno.setFill()

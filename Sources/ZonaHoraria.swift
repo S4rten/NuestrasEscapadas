@@ -135,7 +135,7 @@ struct TextoHoraDestino: View {
             if let texto = TextoHoraDestino.texto(zona: zonas.zona(de: escapada), ahora: contexto.date, destino: escapada.destino) {
                 Text(texto)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         }
         .task(id: "\(escapada.latitud ?? 0),\(escapada.longitud ?? 0)") {

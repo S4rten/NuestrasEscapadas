@@ -155,15 +155,15 @@ struct FilaEstadoVuelo: View {
                 if almacen.claveVuelos.recortado.isEmpty {
                     Text("Hoy es el vuelo: activa los horarios en Ajustes › Horarios de vuelos para ver retrasos y puerta.")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 } else if let e = servicio.estados[vuelo.id] {
                     Text(lineaPrincipal(e))
                         .font(.caption.bold())
-                        .foregroundStyle(e.cancelado ? Color.red : (e.conRetraso ? Color.orange : Color.green))
+                        .foregroundStyle(e.cancelado ? Color.red : (e.conRetraso ? Tema.ambar : Tema.salvia))
                     if let detalle = lineaDetalle(e) {
                         Text(detalle)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     HStack {
                         Text("Actualizado \(e.consultadoEn.formatted(.relative(presentation: .named)))")
@@ -177,13 +177,13 @@ struct FilaEstadoVuelo: View {
                         ProgressView()
                         Text("Mirando el estado del vuelo…")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 } else {
                     HStack {
                         Text(servicio.avisos[vuelo.id] ?? "Toca actualizar para ver si va en hora.")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                         Spacer()
                         botonActualizar
                     }
@@ -191,7 +191,7 @@ struct FilaEstadoVuelo: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(8)
-            .background(Color(uiColor: .tertiarySystemGroupedBackground))
+            .background(Tema.caja)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .task(id: vuelo.id) {
                 // Mientras se ve la tarjeta, se revisa de vez en cuando (el servicio limita a 1 vez por hora).

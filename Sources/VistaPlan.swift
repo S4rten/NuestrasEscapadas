@@ -163,7 +163,7 @@ struct PlanSecciones: View {
                 SelectorVariosDias(escapada: escapada, seleccion: $diasElegidos)
                 Text(textoVariosDias)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             } else {
                 Toggle("Ocupa todo el día", isOn: $todoElDia)
                 if !todoElDia {
@@ -432,7 +432,7 @@ struct PlanSecciones: View {
                 } label: {
                     Label(evento.todoElDia ? "Quitar todo el día" : "Todo el día", systemImage: "sun.max.fill")
                 }
-                .tint(.orange)
+                .tint(Tema.ambar)
             }
         }
         .swipeActions(edge: .trailing) {

@@ -97,6 +97,9 @@ struct GastosSecciones: View {
 
         SeccionPagosPareja(escapada: escapada)
 
+        // Presupuesto repartido por categorías, con sus barras (PresupuestoCategorias.swift).
+        SeccionPresupuestoCategorias(escapada: escapada, gastos: gastos)
+
         if !gastos.isEmpty {
             SeccionGastosPorDia(escapada: escapada, gastos: gastos)
         }
@@ -165,7 +168,7 @@ struct GastosSecciones: View {
         HStack(spacing: 12) {
             Text(CategoriaGasto.icono(para: gasto.categoria))
                 .font(.title3)
-                .frame(width: 40, height: 40)
+                .cajaEscalable(40, relativoA: .title3)
                 .background(Tema.caja, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(gasto.concepto)

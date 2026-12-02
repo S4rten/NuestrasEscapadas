@@ -162,7 +162,7 @@ struct SeccionTiempoDia: View {
                 FilaSolDia(escapada: escapada, dia: dia)
                 FilaFestivoDia(escapada: escapada, dia: dia)
             } header: {
-                Text("Tiempo en \(escapada.destino) · Día \(dia)")
+                CabeceraSeccion(titulo: "Tiempo en \(escapada.destino) · Día \(dia)")
             }
         }
     }
@@ -178,29 +178,29 @@ struct SeccionTiempoDia: View {
                                 .font(.subheadline.weight(.semibold))
                             Text("Máx / mín: \(p.textoTemperaturas)")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                         Spacer()
                         if let lluvia = p.probabilidadLluvia {
                             Label("\(lluvia) %", systemImage: "drop.fill")
                                 .font(.caption.bold())
-                                .foregroundStyle(lluvia >= 50 ? Color.blue : Color.secondary)
+                                .foregroundStyle(lluvia >= 50 ? Tema.marino : Tema.tintaSuave)
                         }
                     }
                 } else if diasHastaFecha > ServicioTiempo.diasDePrevision {
                     Text("La previsión del tiempo aparece unos \(ServicioTiempo.diasDePrevision) días antes. Faltan \(diasHastaFecha) días.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 } else if tiempo.haFallado(lat: lat, lon: lon) {
                     Text("No se pudo cargar el tiempo. Se volverá a intentar al abrir el plan con conexión.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 } else {
                     HStack(spacing: 8) {
                         ProgressView()
                         Text("Buscando el tiempo en \(escapada.destino)…")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
     }

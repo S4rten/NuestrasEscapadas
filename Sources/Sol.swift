@@ -63,7 +63,7 @@ struct FilaSolDia: View {
                     Text("🌇 \(sol.puesta.hora(en: zona))")
                     Spacer()
                     Text("\(textoDuracion(luz)) de luz")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 .font(.caption.weight(.medium))
             }

@@ -219,10 +219,10 @@ struct SeccionAhora: View {
                 } else {
                     Text("No queda nada planeado para hoy. ¡A improvisar! ✨")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             } header: {
-                Text("Hoy · Día \(dia) de \(escapada.totalDias)")
+                CabeceraSeccion(titulo: "Hoy · Día \(dia) de \(escapada.totalDias)")
             }
             .task(id: escapada.id) {
                 for v in almacen.vuelosDe(escapada.id) where ServicioEstadoVuelos.esDeHoy(v) {
@@ -244,12 +244,13 @@ struct FilaEventoCompacta: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(destacado ? "AHORA / LO SIGUIENTE" : "DESPUÉS")
                     .font(.caption2.bold())
-                    .foregroundStyle(destacado ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(destacado ? Tema.coral : Tema.tintaSuave)
                 Text(evento.titulo)
-                    .font(destacado ? .subheadline.bold() : .subheadline)
+                    .font(destacado ? .titular(.subheadline) : .subheadline)
+                    .foregroundStyle(Tema.tinta)
                 Text(evento.todoElDia ? "Todo el día" : (evento.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Sin hora fija"))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             Spacer(minLength: 0)
             if let lugar = evento.lugar {

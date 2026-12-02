@@ -78,13 +78,13 @@ struct BilletesView: View {
                             ProgressView()
                             Text("Guardando…")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     }
                     if let mensaje = mensajeTarjeta {
                         Text(mensaje)
                             .font(.caption)
-                            .foregroundStyle(mensaje.contains("⚠️") ? Color.orange : Color.green)
+                            .foregroundStyle(mensaje.contains("⚠️") ? Tema.ambar : Tema.salvia)
                     }
                     if vuelo != nil && !lista.isEmpty {
                         Button {
@@ -108,7 +108,7 @@ struct BilletesView: View {
                     if lista.isEmpty {
                         Text("Todavía no hay billetes guardados en esta reserva.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
                             ForEach(lista) { b in
@@ -126,13 +126,14 @@ struct BilletesView: View {
                         .padding(.vertical, 6)
                     }
                 } header: {
-                    Text("Guardados (\(lista.count))")
+                    CabeceraSeccion(titulo: "Guardados (\(lista.count))")
                 } footer: {
                     if !lista.isEmpty {
                         Text("Toca uno para verlo a pantalla completa (el brillo sube al máximo para que lean bien el QR). Mantén pulsado para borrarlo.")
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle(titulo)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -255,7 +256,7 @@ struct MiniaturaBillete: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(uiColor: .tertiarySystemFill))
+                .fill(Tema.caja)
             // Miniatura del tamaño justo (la casilla mide como mucho unos 180 puntos), preparada una vez.
             if let datos = almacen.billetesDescargados[billete.id],
                let imagen = CacheImagenes.miniatura(datos, clave: "billete-\(billete.id)", ladoPixeles: 180 * escala) {

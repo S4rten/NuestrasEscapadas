@@ -45,6 +45,11 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         # ¿Y ahora qué? (YAhoraQue.swift): sitios cerca de donde estáis. Solo con la app abierta.
         NSLocationWhenInUseUsageDescription: "Para proponeros sitios cerca de donde estáis durante el viaje."
+    # Esquema con las pruebas automáticas (carpeta Tests/): en Actions se pasan con
+    # «xcodebuild test» en el simulador, en un trabajo aparte que no retrasa el .ipa.
+    scheme:
+      testTargets:
+        - NuestrasEscapadasTests
     dependencies:
       - package: Firebase
         product: FirebaseCore
@@ -79,3 +84,18 @@ targets:
         INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription: "Para añadir vuestras escapadas, vuelos y planes a tu calendario."
         # ¿Y ahora qué?: sin este texto iOS no deja pedir la ubicación.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Para proponeros sitios cerca de donde estáis durante el viaje."
+
+  # Pruebas automáticas de la lógica que no se ve (cuentas, sorteos, retos…).
+  # Se ejecutan dentro de la app en el simulador (XcodeGen pone TEST_HOST solo).
+  NuestrasEscapadasTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: NuestrasEscapadas
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pareja.nuestrasescapadas.pruebas
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"

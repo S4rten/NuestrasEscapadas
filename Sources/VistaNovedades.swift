@@ -150,16 +150,21 @@ struct NovedadesView: View {
                 }
 
                 if !nuevas.isEmpty {
-                    Section("Nuevo") {
+                    Section {
                         ForEach(nuevas) { g in fila(g, nueva: true) }
+                    } header: {
+                        CabeceraSeccion(titulo: "Nuevo")
                     }
                 }
                 if !antiguas.isEmpty {
-                    Section("Últimos 7 días") {
+                    Section {
                         ForEach(antiguas) { g in fila(g, nueva: false) }
+                    } header: {
+                        CabeceraSeccion(titulo: "Últimos 7 días")
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle("Actividad reciente")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -188,12 +193,13 @@ struct NovedadesView: View {
         return HStack(alignment: .top, spacing: 12) {
             Text(t.icono)
                 .font(.title3)
-                .frame(width: 36, height: 36)
-                .background(Color(uiColor: .tertiarySystemGroupedBackground))
+                .cajaEscalable(36, relativoA: .title3)
+                .background(Tema.caja)
                 .clipShape(Circle())
             VStack(alignment: .leading, spacing: 3) {
                 (Text(autor).bold() + Text(" \(t.texto)\(extra)"))
                     .font(.subheadline)
+                    .foregroundStyle(Tema.tinta)
                 HStack(spacing: 6) {
                     if !t.contexto.isEmpty {
                         Text(t.contexto)
@@ -204,12 +210,12 @@ struct NovedadesView: View {
                     Text(textoHace(g.primera.fecha))
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
             }
             Spacer(minLength: 0)
             if nueva {
                 Circle()
-                    .fill(Color.red)
+                    .fill(Tema.coral)
                     .frame(width: 8, height: 8)
                     .padding(.top, 6)
             }
@@ -237,7 +243,7 @@ struct BotonNovedades: View {
     }
 }
 
-/// Punto rojo en una escapada con cambios de tu pareja que aún no has visto.
+/// Punto coral en una escapada con cambios de tu pareja que aún no has visto.
 struct PuntoNovedad: View {
     @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
@@ -247,7 +253,7 @@ struct PuntoNovedad: View {
     var body: some View {
         if almacen.hayNovedades(escapadaId: escapadaId, miId: sesion.miId, desde: visto.ultimaVista(escapadaId: escapadaId)) {
             Circle()
-                .fill(Color.red)
+                .fill(Tema.coral)
                 .frame(width: 10, height: 10)
                 .accessibilityLabel("Novedades sin ver")
         }

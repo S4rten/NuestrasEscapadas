@@ -92,7 +92,7 @@ struct AvisoCaducidadApp: View {
     }
 
     private func tarjeta(titulo: String, texto: String, urgente: Bool) -> some View {
-        let color: Color = urgente ? .red : .orange
+        let color: Color = urgente ? .red : Tema.ambar
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: "hourglass")
                 .foregroundStyle(color)
@@ -101,7 +101,7 @@ struct AvisoCaducidadApp: View {
                     .font(.caption.bold())
                 Text(texto)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             Spacer(minLength: 0)
         }

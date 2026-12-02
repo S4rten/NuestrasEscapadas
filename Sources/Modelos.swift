@@ -145,12 +145,16 @@ struct Escapada: Identifiable, Codable {
     var creadaEn: Date = Date()
     var presupuesto: Double = 0             // en euros; 0 = sin presupuesto
     var paisCodigo: String = ""             // ISO del país (ES, FR…); "" = sin saber
+    /// Reparto del presupuesto por categoría de gasto ("Comida" -> 300). Vacío = sin repartir.
+    /// La web no lo usa: al editar un viaje guarda con merge, así que no lo borra.
+    var presupuestoCategorias: [String: Double] = [:]
 
     enum CodingKeys: String, CodingKey {
         case id, titulo, destino, latitud, longitud, divisaDestino, fechaInicio, fechaFin, icono
         case tieneVuelos, tieneTrenes, esSorpresa, pistaSorpresa, diasRevelarAntes, creadaPorId
         case momentoFavorito, recuerdo, valoracion, creadaEn
         case presupuesto, paisCodigo
+        case presupuestoCategorias
     }
 
     // MARK: Cálculos
@@ -215,6 +219,7 @@ extension Escapada {
         creadaEn = c.valor(.creadaEn, Date())
         presupuesto = c.valor(.presupuesto, 0.0)
         paisCodigo = c.valor(.paisCodigo, "")
+        presupuestoCategorias = c.valor(.presupuestoCategorias, [String: Double]())
     }
 }
 

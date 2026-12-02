@@ -7,7 +7,7 @@ import UIKit
 
 struct Chip: View {
     let texto: String
-    var color: Color = .accentColor
+    var color: Color = Tema.coral
 
     var body: some View {
         Text(texto)

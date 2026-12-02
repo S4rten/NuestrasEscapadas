@@ -63,7 +63,7 @@ struct SeccionMapaDia: View {
                     Map(initialPosition: .automatic) {
                         if puntos.count > 1 {
                             MapPolyline(coordinates: puntos.map { $0.coordenada })
-                                .stroke(Color.accentColor.opacity(0.7), lineWidth: 3)
+                                .stroke(Tema.coral.opacity(0.7), lineWidth: 3)
                         }
                         ForEach(puntos) { p in
                             Annotation(p.nombre, coordinate: p.coordenada) {
@@ -71,7 +71,7 @@ struct SeccionMapaDia: View {
                                     .font(.caption.bold())
                                     .foregroundStyle(.white)
                                     .frame(width: 26, height: 26)
-                                    .background(p.completada ? Color.green : Color.accentColor)
+                                    .background(p.completada ? Tema.salvia : Tema.coral)
                                     .clipShape(Circle())
                                     .overlay(Circle().stroke(Color.white, lineWidth: 2))
                                     .shadow(radius: 2)
@@ -93,7 +93,7 @@ struct SeccionMapaDia: View {
                         )
                     }
                 } header: {
-                    Text("Mapa del día \(dia)")
+                    CabeceraSeccion(titulo: "Mapa del día \(dia)")
                 } footer: {
                     Text(textoPie)
                 }
