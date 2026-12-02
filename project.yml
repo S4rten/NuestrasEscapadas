@@ -3,6 +3,8 @@ name: NuestrasEscapadas
 options:
   bundleIdPrefix: com.pareja
   createIntermediateGroups: true
+  # La app está en español: sin esto el iPhone la abría en inglés («30 November», «Cancel»…).
+  developmentLanguage: es
   deploymentTarget:
     iOS: "17.0"
 
@@ -38,6 +40,11 @@ targets:
     info:
       path: Info.plist
       properties:
+        # Idioma de la app: español. Con esto iOS pone en español las fechas, las monedas
+        # y los textos del sistema (Compartir, Cancelar, los selectores de fecha…).
+        CFBundleDevelopmentRegion: es
+        CFBundleLocalizations:
+          - es
         NSCalendarsWriteOnlyAccessUsageDescription: "Para añadir vuestras escapadas, vuelos y planes a tu calendario."
         # Copia automática (CopiaAutomatica.swift): que la carpeta de la app se vea en
         # Archivos › En mi iPhone › Escapadas.
