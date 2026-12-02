@@ -62,6 +62,8 @@ jobs:
           echo "OK: GoogleService-Info.plist incluido en la app"
           /usr/libexec/PlistBuddy -c "Print :NSCalendarsWriteOnlyAccessUsageDescription" "$APP/Info.plist" || { echo "::error::Falta el permiso del Calendario en Info.plist"; exit 1; }
           echo "OK: permiso del Calendario incluido"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleLocalizations" "$APP/Info.plist" | grep -q "es" || { echo "::error::La app no declara el español (CFBundleLocalizations): saldria en ingles"; exit 1; }
+          echo "OK: la app esta en espanol"
 
       - name: Empaquetar archivo .ipa instalable
         run: |
