@@ -77,29 +77,35 @@ struct DatosRevista {
         )
     }
 
-    /// «12 – 16 de marzo de 2026» o «28 de febrero – 3 de marzo de 2026».
+    /// «12 – 16 de marzo de 2026» o «30 de noviembre – 1 de diciembre de 2026».
+    /// Siempre en español (la app aún no declara su idioma y el iPhone la ponía en inglés).
     static func textoFechas(_ e: Escapada) -> String {
+        let espanol = Locale(identifier: "es_ES")
         let cal = Calendar.current
-        let fin = e.fechaFin.formatted(.dateTime.day().month(.wide).year())
+        let fin = e.fechaFin.formatted(.dateTime.day().month(.wide).year().locale(espanol))
         if cal.isDate(e.fechaInicio, inSameDayAs: e.fechaFin) { return fin }
         if cal.isDate(e.fechaInicio, equalTo: e.fechaFin, toGranularity: .month) {
             return "\(cal.component(.day, from: e.fechaInicio)) – \(fin)"
         }
         let mismoAno = cal.isDate(e.fechaInicio, equalTo: e.fechaFin, toGranularity: .year)
         let inicio = mismoAno
-            ? e.fechaInicio.formatted(.dateTime.day().month(.wide))
-            : e.fechaInicio.formatted(.dateTime.day().month(.wide).year())
+            ? e.fechaInicio.formatted(.dateTime.day().month(.wide).locale(espanol))
+            : e.fechaInicio.formatted(.dateTime.day().month(.wide).year().locale(espanol))
         return "\(inicio) – \(fin)"
     }
 }
 
-// MARK: - La portada (tamaño fijo: 360 × 540 puntos, a ×3 = 1080 × 1620 píxeles)
+// MARK: - La portada (tamaño fijo: 360 × 640 puntos, a ×3 = 1080 × 1920 píxeles)
+// Formato 9:16 (el de las historias del móvil). Con 540 de alto lo de abajo no cabía
+// cuando había cita y fotos de retos, y la imagen salía cortada.
 
 struct PortadaRevista: View {
     let datos: DatosRevista
 
     static let ancho: CGFloat = 360
-    static let alto: CGFloat = 540
+    static let alto: CGFloat = 640
+    /// Alto de la foto de arriba; el resto (320) es para los números, la cita, las fotos y el pie.
+    static let altoFoto: CGFloat = 320
 
     var body: some View {
         VStack(spacing: 0) {
@@ -165,11 +171,11 @@ struct PortadaRevista: View {
             }
             .padding(18)
         }
-        .frame(width: Self.ancho, height: 318)
+        .frame(width: Self.ancho, height: Self.altoFoto)
     }
 
     private var cuerpo: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             // Los números del viaje, como en un reportaje.
             HStack(alignment: .top, spacing: 0) {
                 cifra("\(datos.dias)", datos.dias == 1 ? "día" : "días")
@@ -201,7 +207,7 @@ struct PortadaRevista: View {
                         Image(uiImage: foto)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 70, height: 70)
+                            .frame(width: 80, height: 80)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
@@ -226,8 +232,9 @@ struct PortadaRevista: View {
                 }
             }
         }
-        .padding(18)
-        .frame(width: Self.ancho, height: Self.alto - 318, alignment: .topLeading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(width: Self.ancho, height: Self.alto - Self.altoFoto, alignment: .topLeading)
     }
 
     private func cifra(_ valor: String, _ etiqueta: String) -> some View {
@@ -251,7 +258,7 @@ struct PortadaRevista: View {
 // MARK: - Crear la imagen y el PDF
 
 enum ExportadorRevista {
-    /// La portada como imagen (1080 × 1620) y como PDF (en la carpeta temporal).
+    /// La portada como imagen (1080 × 1920) y como PDF (en la carpeta temporal).
     @MainActor
     static func crear(_ datos: DatosRevista) -> (imagen: UIImage?, pdf: URL?) {
         // Siempre en claro y con la letra de tamaño normal: la revista sale igual en cualquier iPhone.
@@ -316,7 +323,8 @@ struct RevistaViajeView: View {
                             ContentUnavailableView("No se ha podido crear la revista", systemImage: "newspaper")
                         }
                     }
-                    .frame(maxWidth: 340)
+                    // Entera en pantalla junto a los botones (sin tener que bajar para verla).
+                    .frame(maxWidth: 340, maxHeight: 470)
 
                     if let imagen {
                         ShareLink(
