@@ -28,6 +28,7 @@ struct DatosRevista {
     var media: Double?              // valoración media (1–5)
     var frase: String               // momento favorito o recuerdo
     var fotosRetos: [UIImage]
+    var sello: Sello? = nil         // solo en viajes ya vividos (Sellos.swift)
 
     /// Junta los datos del viaje y descarga lo que falte (portada y fotos de retos).
     @MainActor
@@ -73,7 +74,8 @@ struct DatosRevista {
             gastado: almacen.gastosDe(e.id).reduce(0) { $0 + $1.importe },
             media: e.valoracion.media,
             frase: frase,
-            fotosRetos: fotos
+            fotosRetos: fotos,
+            sello: e.yaVivida ? CatalogoSellos.sello(para: e) : nil
         )
     }
 
@@ -188,26 +190,29 @@ struct PortadaRevista: View {
                 .fill(Tema.linea)
                 .frame(height: 1)
 
-            if !datos.frase.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("«\(datos.frase)»")
-                        .font(.system(size: 15, weight: .regular, design: .serif).italic())
-                        .foregroundStyle(Tema.tinta)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.8)
-                    Text("— Vuestro momento favorito")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Tema.coral)
+            // Con sello: la cita a la izquierda y el sello de tinta a la derecha.
+            if let sello = datos.sello {
+                HStack(alignment: .center, spacing: 8) {
+                    if datos.frase.isEmpty {
+                        Spacer(minLength: 0)
+                    } else {
+                        frase(lineas: 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    VistaSello(sello: sello, lado: 94)
                 }
+            } else if !datos.frase.isEmpty {
+                frase(lineas: 3)
             }
 
             if !datos.fotosRetos.isEmpty {
+                let ladoFoto: CGFloat = datos.sello == nil ? 80 : 72
                 HStack(spacing: 8) {
                     ForEach(Array(datos.fotosRetos.enumerated()), id: \.offset) { _, foto in
                         Image(uiImage: foto)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 80, height: 80)
+                            .frame(width: ladoFoto, height: ladoFoto)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
@@ -235,6 +240,19 @@ struct PortadaRevista: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .frame(width: Self.ancho, height: Self.alto - Self.altoFoto, alignment: .topLeading)
+    }
+
+    private func frase(lineas: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("«\(datos.frase)»")
+                .font(.system(size: 15, weight: .regular, design: .serif).italic())
+                .foregroundStyle(Tema.tinta)
+                .lineLimit(lineas)
+                .minimumScaleFactor(0.75)
+            Text("— Vuestro momento favorito")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Tema.coral)
+        }
     }
 
     private func cifra(_ valor: String, _ etiqueta: String) -> some View {

@@ -74,6 +74,16 @@ struct YaVividoView: View {
             } else {
                 Section {
                     NavigationLink {
+                        PasaporteSellosView()
+                    } label: {
+                        Label("Pasaporte de sellos", systemImage: "seal.fill")
+                    }
+                    NavigationLink {
+                        AnoEnEscapadasView()
+                    } label: {
+                        Label("Vuestro año en escapadas", systemImage: "book.closed.fill")
+                    }
+                    NavigationLink {
                         EstadisticasView()
                     } label: {
                         Label("Estadísticas y países visitados", systemImage: "chart.bar.fill")

@@ -86,6 +86,8 @@ struct InicioView: View {
                 reinicios[anterior] += 1
             }
         }
+        // ¡Sello conseguido! al terminar una escapada (SelloConseguido.swift).
+        .avisoSelloConseguido()
         .sheet(isPresented: $mostrandoNueva) {
             NuevaEscapadaView(existente: nil)
         }
