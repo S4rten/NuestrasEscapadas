@@ -371,7 +371,7 @@ struct SeccionAjustesAvisos: View {
                     } label: {
                         Label("Los avisos están bloqueados. Toca para activarlos en Ajustes de iOS.", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     }
                 }
                 Toggle("⏳ Cuenta atrás (7 días y 1 día antes)", isOn: $cuentaAtras)

@@ -11,6 +11,8 @@ struct NuestrasEscapadasApp: App {
     private let firebaseListo: Bool
 
     init() {
+        // Estilo «revista de viajes» (Tema.swift): títulos con letra de revista y pestañas en coral.
+        Tema.configurarApariencia()
         if Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil {
             if FirebaseApp.app() == nil {
                 FirebaseApp.configure()
@@ -85,6 +87,8 @@ struct RaizView: View {
                     }
             }
         }
+        // Botones, interruptores y enlaces en el coral de la marca (además del AccentColor).
+        .tint(Tema.coral)
         .onAppear {
             // Que los avisos también se vean con la app abierta.
             Avisos.compartido.configurar()

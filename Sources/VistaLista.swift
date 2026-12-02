@@ -39,6 +39,12 @@ struct ListaSecciones: View {
         return almacen.miembros.first(where: { $0.id == id })?.nombre ?? "Pareja"
     }
 
+    /// Color de la etiqueta de cada tarea: gris «Ambos», coral lo tuyo y azul marino lo de tu pareja.
+    private func colorAsignacion(_ id: String) -> Color {
+        if id.isEmpty { return Tema.tintaSuave }
+        return id == sesion.miId ? Tema.coral : Tema.marino
+    }
+
     var body: some View {
         let tareas = almacen.checklistDe(escapada.id)
         let hechas = tareas.filter { $0.completado }.count
@@ -67,12 +73,13 @@ struct ListaSecciones: View {
             ForEach(tareas) { tarea in
                 HStack(spacing: 10) {
                     Image(systemName: tarea.completado ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(tarea.completado ? Color.accentColor : Color.secondary)
+                        .font(.title3)
+                        .foregroundStyle(tarea.completado ? Tema.salvia : Tema.tintaSuave)
                     Text(tarea.texto)
                         .strikethrough(tarea.completado)
-                        .foregroundStyle(tarea.completado ? Color.secondary : Color.primary)
+                        .foregroundStyle(tarea.completado ? Tema.tintaSuave : Tema.tinta)
                     Spacer()
-                    Chip(texto: etiquetaAsignacion(tarea.asignadoAId), color: .secondary)
+                    Chip(texto: etiquetaAsignacion(tarea.asignadoAId), color: colorAsignacion(tarea.asignadoAId))
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -87,14 +94,7 @@ struct ListaSecciones: View {
                 }
             }
         } header: {
-            HStack {
-                Text("Checklist compartida")
-                Spacer()
-                if !tareas.isEmpty {
-                    Text("\(hechas)/\(tareas.count)")
-                        .font(.caption.bold())
-                }
-            }
+            CabeceraConCuenta(titulo: "Checklist compartida", hechas: hechas, total: tareas.count)
         }
 
         SeccionMaletaSugerida(escapada: escapada)
@@ -129,7 +129,7 @@ struct ListaSecciones: View {
                         .labelStyle(.titleAndIcon)
                         Text("un enlace de TikTok, Instagram o Google Maps")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
 
@@ -156,7 +156,7 @@ struct ListaSecciones: View {
                                 if !idea.direccion.isEmpty {
                                     Text(idea.direccion)
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Tema.tintaSuave)
                                         .lineLimit(1)
                                 }
                             }
@@ -165,7 +165,7 @@ struct ListaSecciones: View {
                             if idea.autorId != sesion.miId {
                                 Text("de \(almacen.nombre(de: idea.autorId, miId: sesion.miId))")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                             }
                             if idea.texto.lowercased().hasPrefix("http"), let enlace = urlDesdeTexto(idea.texto) {
                                 BotonEnlace(titulo: "Abrir", url: enlace)
@@ -195,7 +195,7 @@ struct ListaSecciones: View {
                     }
                 }
             } header: {
-                Text("Notas rápidas e ideas")
+                CabeceraSeccion(titulo: "Notas rápidas e ideas")
             } footer: {
                 Text("Votad 👍 o 👎 cada idea: las que más os gustan suben arriba. Con «Al plan» la pasáis al día que elijáis, sin hora (se la ponéis luego en el Plan).")
             }

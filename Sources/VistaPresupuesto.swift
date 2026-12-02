@@ -21,14 +21,13 @@ struct SeccionPresupuesto: View {
             let proporcion = escapada.presupuesto > 0 ? gastado / escapada.presupuesto : 0
 
             Section {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("PRESUPUESTO")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Antetitulo(texto: "Presupuesto")
                             Text(escapada.presupuesto.formatoDivisa())
-                                .font(.title3.bold().monospacedDigit())
+                                .font(.cifra(.title2))
+                                .foregroundStyle(Tema.tinta)
                         }
                         Spacer()
                         Text(restante >= 0
@@ -38,8 +37,7 @@ struct SeccionPresupuesto: View {
                             .foregroundStyle(colorBarra(proporcion))
                     }
 
-                    ProgressView(value: min(max(proporcion, 0), 1))
-                        .tint(colorBarra(proporcion))
+                    BarraProgreso(valor: proporcion, color: colorBarra(proporcion), alto: 8)
 
                     HStack {
                         Text("Gastado: \(gastado.formatoDivisa())")
@@ -48,12 +46,12 @@ struct SeccionPresupuesto: View {
                             .monospacedDigit()
                     }
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
 
                     if deReservas > 0 {
                         Text("🎫 De lo gastado, \(deReservas.formatoDivisa()) son reservas (vuelos, trenes y alojamiento).")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
                 .padding(.vertical, 4)
@@ -75,8 +73,8 @@ struct SeccionPresupuesto: View {
 
     private func colorBarra(_ proporcion: Double) -> Color {
         if proporcion > 1 { return .red }
-        if proporcion > 0.8 { return .orange }
-        return .green
+        if proporcion > 0.8 { return Tema.ambar }
+        return Tema.salvia
     }
 }
 
@@ -95,38 +93,53 @@ struct SeccionGastosPorDia: View {
         // Lo que queda para el día a día una vez pagadas las reservas, repartido entre los días.
         let paraLosDias = max(0, escapada.presupuesto - totalReservas)
         let mediaDiaria = escapada.tienePresupuesto ? paraLosDias / Double(escapada.totalDias) : 0
+        // Lo de cada día, para dibujar las barras a la misma escala (la del día más caro).
+        let totalesDia = (1...escapada.totalDias).map { d in
+            normales.filter { escapada.diaDelViaje(para: $0.fecha) == d }.reduce(0) { $0 + $1.importe }
+        }
+        let maximo = max(mediaDiaria, totalesDia.max() ?? 0)
 
         Section {
             if !deReservas.isEmpty {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("🎫 Reservas")
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Tema.tinta)
                         Text("Vuelos, trenes y alojamiento · \(deReservas.count) \(deReservas.count == 1 ? "gasto" : "gastos")")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     Spacer()
                     Text(totalReservas.formatoDivisa())
-                        .font(.subheadline.bold().monospacedDigit())
+                        .font(.cifra(.subheadline))
+                        .foregroundStyle(Tema.tinta)
                 }
             }
 
             ForEach(1...escapada.totalDias, id: \.self) { dia in
                 let delDia = normales.filter { escapada.diaDelViaje(para: $0.fecha) == dia }
-                let total = delDia.reduce(0) { $0 + $1.importe }
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Día \(dia)")
-                            .font(.subheadline.weight(.medium))
-                        Text("\(escapada.fechaParaDia(dia).formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) · \(delDia.count) \(delDia.count == 1 ? "gasto" : "gastos")")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                let total = totalesDia[dia - 1]
+                let pasado = mediaDiaria > 0 && total > mediaDiaria
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Día \(dia)")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Tema.tinta)
+                            Text("\(escapada.fechaParaDia(dia).formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) · \(delDia.count) \(delDia.count == 1 ? "gasto" : "gastos")")
+                                .font(.caption2)
+                                .foregroundStyle(Tema.tintaSuave)
+                        }
+                        Spacer()
+                        Text(total.formatoDivisa())
+                            .font(.cifra(.subheadline))
+                            .foregroundStyle(pasado ? Tema.ambar : Tema.tinta)
                     }
-                    Spacer()
-                    Text(total.formatoDivisa())
-                        .font(.subheadline.bold().monospacedDigit())
-                        .foregroundStyle(mediaDiaria > 0 && total > mediaDiaria ? Color.orange : Color.primary)
+                    // Barra del día: se ve de un vistazo qué días se gastó más.
+                    if maximo > 0 {
+                        BarraProgreso(valor: total / maximo, color: pasado ? Tema.ambar : Tema.coral, alto: 4)
+                    }
                 }
             }
 
@@ -134,18 +147,20 @@ struct SeccionGastosPorDia: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Antes o fuera del viaje")
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Tema.tinta)
                         Text("Compras con fecha antes o después del viaje · \(fuera.count) \(fuera.count == 1 ? "gasto" : "gastos")")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     Spacer()
                     Text(totalFuera.formatoDivisa())
-                        .font(.subheadline.bold().monospacedDigit())
+                        .font(.cifra(.subheadline))
+                        .foregroundStyle(Tema.tinta)
                 }
             }
         } header: {
-            Text("Gastado por días")
+            CabeceraSeccion(titulo: "Gastado por días")
         } footer: {
             if mediaDiaria > 0 {
                 Text(totalReservas > 0
@@ -180,11 +195,12 @@ struct SeccionGastosDelDia: View {
                             .font(.subheadline)
                         Text("Pagó \(gasto.pagadoPorId == sesion.miId ? sesion.miNombre : almacen.nombre(de: gasto.pagadoPorId, miId: sesion.miId))")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     Spacer()
                     Text(gasto.importe.formatoDivisa())
-                        .font(.subheadline.bold().monospacedDigit())
+                        .font(.cifra(.subheadline))
+                        .foregroundStyle(Tema.tinta)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { hoja = .gasto(gasto) }

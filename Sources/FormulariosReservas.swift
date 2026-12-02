@@ -90,7 +90,7 @@ struct FormularioVuelo: View {
                     if !mensaje.isEmpty {
                         Text(mensaje)
                             .font(.caption)
-                            .foregroundStyle(mensajeEsError ? Color.orange : Color.green)
+                            .foregroundStyle(mensajeEsError ? Tema.ambar : Tema.salvia)
                     }
 
                     ForEach(horariosEncontrados) { h in
@@ -148,7 +148,7 @@ struct FormularioVuelo: View {
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                         Image(systemName: "arrow.right")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                         TextField("Destino (PRG)", text: $vuelo.destino)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
@@ -156,7 +156,7 @@ struct FormularioVuelo: View {
                     HStack {
                         TextField("Ciudad de origen", text: $vuelo.ciudadOrigen)
                         Image(systemName: "arrow.right")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                         TextField("Ciudad de destino", text: $vuelo.ciudadDestino)
                     }
                     // Cada hora en la hora local de su aeropuerto (como en el billete).
@@ -167,14 +167,14 @@ struct FormularioVuelo: View {
                     if vuelo.tieneHoraLocalDistinta {
                         Text("Horas locales: salida en hora de \(vuelo.zonaDeSalida.ciudadLegible), llegada en hora de \(vuelo.zonaDeLlegada.ciudadLegible).")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     if let minutos = vuelo.minutosDeVuelo {
                         HStack {
                             Text("Duración del vuelo")
                             Spacer()
                             Text(textoDuracion(minutos))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     }
                     TextField("Terminal / puerta", text: $vuelo.terminalPuerta)
@@ -189,6 +189,7 @@ struct FormularioVuelo: View {
                         .autocorrectionDisabled()
                 }
             }
+            .fondoPapel()
             .navigationTitle(esNuevo ? "Añadir vuelo" : "Editar vuelo")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -481,6 +482,7 @@ struct FormularioTren: View {
                     Text("Webs oficiales: renfe.com · iryo.eu · ouigo.com")
                 }
             }
+            .fondoPapel()
             .navigationTitle(esNuevo ? "Añadir tren" : "Editar tren")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -589,6 +591,7 @@ struct FormularioAlojamiento: View {
 
                 SeccionPrecioReserva(datos: $precio, escapada: escapada)
             }
+            .fondoPapel()
             .navigationTitle(esNuevo ? "Nuevo alojamiento" : "Editar alojamiento")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {

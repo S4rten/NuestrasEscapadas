@@ -121,38 +121,29 @@ struct DetalleEscapadaView: View {
                 }
             }
 
+            // Portada: la foto del destino a lo grande, con el título y las fechas.
             Section {
-                cabecera(e, oculto: oculto)
+                PortadaFicha(escapada: e, oculto: oculto)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
             }
 
-            // Si la revisión del viaje encuentra algo importante (RevisionViaje.swift).
             if !oculto && !e.yaVivida {
-                TarjetaRevision(escapada: e) { hoja = .revision }
-            }
-
-            if oculto {
+                // Herramientas del viaje a la vista (antes estaban escondidas en el menú ⋯).
                 Section {
-                    HStack(spacing: 12) {
-                        Image(systemName: "eye.slash.fill")
-                            .font(.title2)
-                            .foregroundStyle(Color.accentColor)
-                        Text("El destino, el itinerario y las reservas se mantienen ocultos hasta el \(e.fechaRevelacion.formatted(date: .long, time: .omitted)). ¡Que no se te escape nada!")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                } header: {
-                    Text("Sorpresa protegida")
-                }
-
-                ListaSecciones(escapada: e, mostrarIdeas: false)
-            } else {
-                Section {
-                    SelectorPestanas(pestanas: pestanasVisibles, seleccion: $pestana)
+                    herramientas(e)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
 
+                // Si la revisión del viaje encuentra algo importante (RevisionViaje.swift).
+                TarjetaRevision(escapada: e) { hoja = .revision }
+            }
+
+            if oculto {
+                // De una sorpresa solo se ven la maleta y las listas (el aviso va en la portada).
+                ListaSecciones(escapada: e, mostrarIdeas: false)
+            } else {
                 switch activa {
                 case .plan:
                     PlanSecciones(escapada: e, hoja: $hoja)
@@ -175,12 +166,22 @@ struct DetalleEscapadaView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .fondoPapel()
         .scrollDismissesKeyboard(.interactively)
+        // Las pestañas, fijas arriba bajo el título: se cambia de pestaña sin tener que subir.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !oculto {
+                SelectorPestanas(pestanas: pestanasVisibles, seleccion: $pestana)
+            }
+        }
+        // El fondo de las pestañas sube por detrás del título: una sola banda, sin raya en medio.
+        .toolbarBackground(oculto ? .automatic : .hidden, for: .navigationBar)
         .navigationTitle(oculto ? "Plan sorpresa" : e.titulo)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !oculto {
                 ToolbarItem(placement: .topBarTrailing) {
+                    // Las herramientas del viaje están a la vista bajo la portada; aquí queda lo de la escapada.
                     Menu {
                         Button {
                             hoja = .editar
@@ -202,30 +203,7 @@ struct DetalleEscapadaView: View {
                         } label: {
                             Label("Itinerario para la familia", systemImage: "paperplane")
                         }
-                        // Busca fallos: noches sin hotel, choques de horario… (RevisionViaje.swift)
-                        Button {
-                            hoja = .revision
-                        } label: {
-                            Label("Revisar el viaje", systemImage: "checkmark.seal")
-                        }
-                        // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift)
-                        Button {
-                            hoja = .yAhoraQue
-                        } label: {
-                            Label("¿Y ahora qué? Cerca de aquí", systemImage: "sparkle.magnifyingglass")
-                        }
-                        // Baño, farmacia, cajero, súper o consigna más cerca (Necesito.swift).
-                        Button {
-                            hoja = .necesito(CosaNecesaria.bano.rawValue)
-                        } label: {
-                            Label("Necesito… (baño, farmacia, cajero)", systemImage: "cross.case")
-                        }
-                        // Si vais en coche: sitios que merecen una parada (ParadasCamino.swift).
-                        Button {
-                            hoja = .paradas
-                        } label: {
-                            Label("Paradas por el camino", systemImage: "signpost.right")
-                        }
+                        Divider()
                         Button(role: .destructive) {
                             confirmandoBorrado = true
                         } label: {
@@ -301,35 +279,25 @@ struct DetalleEscapadaView: View {
         }
     }
 
-    @ViewBuilder
-    private func cabecera(_ e: Escapada, oculto: Bool) -> some View {
-        HStack(spacing: 14) {
-            Text(oculto ? "🎁" : e.icono)
-                .font(.largeTitle)
-            VStack(alignment: .leading, spacing: 4) {
-                if oculto {
-                    Text("Plan sorpresa")
-                        .font(.title3.bold())
-                    Text("🔒 Se revela el \(e.fechaRevelacion.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                    Text(e.pistaSorpresa.isEmpty ? "💡 Sin pista todavía" : "💡 Pista: \(e.pistaSorpresa)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(e.titulo)
-                        .font(.title3.bold())
-                    Text("📍 \(e.destino)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text("🗓️ \(e.fechaInicio.formatted(date: .abbreviated, time: .omitted)) – \(e.fechaFin.formatted(date: .abbreviated, time: .omitted)) (\(e.totalDias) \(e.totalDias == 1 ? "día" : "días"))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    // "🕐 En Londres son las 14:05 (1 h menos que aquí)" (solo si la hora es distinta).
-                    TextoHoraDestino(escapada: e)
-                    if e.esSorpresa {
-                        Chip(texto: "🎁 Sorpresa · se revela el \(e.fechaRevelacion.formatted(date: .abbreviated, time: .omitted))")
-                    }
+    /// Herramientas del viaje, a la vista bajo la portada (antes estaban en el menú ⋯).
+    private func herramientas(_ e: Escapada) -> some View {
+        HStack(spacing: 10) {
+            // Busca fallos: noches sin hotel, choques de horario… (RevisionViaje.swift)
+            BotonHerramienta(titulo: "Revisar", icono: "checkmark.seal") {
+                hoja = .revision
+            }
+            // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift)
+            BotonHerramienta(titulo: "¿Y ahora qué?", icono: "sparkle.magnifyingglass") {
+                hoja = .yAhoraQue
+            }
+            // Baño, farmacia, cajero, súper o consigna más cerca (Necesito.swift).
+            BotonHerramienta(titulo: "Necesito…", icono: "cross.case") {
+                hoja = .necesito(CosaNecesaria.bano.rawValue)
+            }
+            // Si vais en coche: sitios que merecen una parada (ParadasCamino.swift).
+            if almacen.vaisEnCoche(e) {
+                BotonHerramienta(titulo: "Paradas", icono: "signpost.right") {
+                    hoja = .paradas
                 }
             }
         }
@@ -406,30 +374,191 @@ struct DetalleEscapadaView: View {
     }
 }
 
+/// Pestañas de la ficha. Van fijas arriba, bajo el título, y su fondo sube por detrás
+/// de la barra de arriba (que en la ficha no lleva fondo propio): parecen una sola banda.
 struct SelectorPestanas: View {
     let pestanas: [PestanaDetalle]
     @Binding var seleccion: PestanaDetalle
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(pestanas) { p in
-                    Button {
-                        seleccion = p
-                    } label: {
-                        Label(p.rawValue, systemImage: p.icono)
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(seleccion == p ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
-                            .foregroundStyle(seleccion == p ? Color.white : Color.primary)
-                            .clipShape(Capsule())
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(pestanas) { p in
+                        let activa = seleccion == p
+                        Button {
+                            seleccion = p
+                        } label: {
+                            Label(p.rawValue, systemImage: p.icono)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(activa ? Color.white : Tema.tinta)
+                                .background(activa ? Tema.coral : Tema.tarjeta, in: Capsule())
+                                .overlay {
+                                    Capsule()
+                                        .strokeBorder(activa ? Color.clear : Tema.linea, lineWidth: 0.5)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .id(p)
+                        .accessibilityAddTraits(activa ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+            // Que la pestaña elegida no se quede cortada en el borde de la pantalla.
+            .onChange(of: seleccion) { _, nueva in
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(nueva, anchor: .center)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
         }
+        .background {
+            // El mismo papel que la barra de pestañas de abajo.
+            ZStack {
+                Rectangle()
+                    .fill(.bar)
+                Tema.papel.opacity(0.9)
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Tema.linea)
+                .frame(height: 0.5)
+        }
+    }
+}
+
+/// Botón de una herramienta del viaje (bajo la portada de la ficha).
+struct BotonHerramienta: View {
+    let titulo: String
+    let icono: String
+    let accion: () -> Void
+
+    var body: some View {
+        let forma = RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous)
+        Button(action: accion) {
+            VStack(spacing: 6) {
+                Image(systemName: icono)
+                    .font(.title3)
+                    .foregroundStyle(Tema.coral)
+                    .frame(height: 26)
+                Text(titulo)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Tema.tinta)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 4)
+            .background(Tema.tarjeta, in: forma)
+            .overlay {
+                forma.strokeBorder(Tema.linea, lineWidth: 0.5)
+            }
+            .contentShape(forma)
+        }
+        // Cada botón por su cuenta (con el estilo normal, la fila entera los pulsaría todos).
+        .buttonStyle(.borderless)
+    }
+}
+
+/// Portada de la ficha: la foto del destino a lo grande, con el título, las fechas y el tiempo.
+/// En una sorpresa que aún no puedes ver: papel de regalo, la fecha en que se revela y la pista.
+struct PortadaFicha: View {
+    @ObservedObject private var tiempo = ServicioTiempo.compartido
+    let escapada: Escapada
+    let oculto: Bool
+
+    var body: some View {
+        let e = escapada
+        VStack(alignment: .leading, spacing: 0) {
+            PortadaDestino(destino: e.destino, pais: e.paisCodigo, emoji: e.icono,
+                           oculta: oculto, tamanoEmoji: 76, emojiEnEsquina: true)
+                .frame(height: 236)
+                .overlay { Tema.veloFoto }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Antetitulo(texto: antetitulo, color: Color.white.opacity(0.92))
+                        Text(oculto ? "Plan sorpresa" : e.titulo)
+                            .font(.titular(.largeTitle))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.7)
+                        if !oculto && !e.destino.isEmpty {
+                            Label(e.destino, systemImage: "mappin.and.ellipse")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Color.white.opacity(0.92))
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(18)
+                    .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 2)
+                }
+                .overlay(alignment: .topLeading) {
+                    if let texto = textoTiempo {
+                        Text(texto)
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .padding(12)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    // Autor y licencia de la foto (Wikimedia Commons), como en la web.
+                    if !oculto {
+                        CreditoFoto(destino: e.destino, pais: e.paisCodigo)
+                    }
+                }
+
+            VStack(alignment: .leading, spacing: 8) {
+                if oculto {
+                    Label("Se revela el \(e.fechaRevelacion.formatted(date: .long, time: .omitted))", systemImage: "lock.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Tema.coral)
+                    Text(e.pistaSorpresa.isEmpty ? "💡 Sin pista todavía" : "💡 Pista: \(e.pistaSorpresa)")
+                        .font(.subheadline)
+                        .foregroundStyle(Tema.tinta)
+                    Text("El destino, el itinerario y las reservas se mantienen ocultos hasta entonces. ¡Que no se te escape nada!")
+                        .font(.caption)
+                        .foregroundStyle(Tema.tintaSuave)
+                } else {
+                    Label("\(e.rangoFechasCorto) · \(e.totalDias) \(e.totalDias == 1 ? "día" : "días")", systemImage: "calendar")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Tema.tinta)
+                    // "🕐 En Londres son las 14:05 (1 h menos que aquí)" (solo si la hora es distinta).
+                    TextoHoraDestino(escapada: e)
+                    if e.esSorpresa {
+                        Chip(texto: "🎁 Sorpresa · se revela el \(e.fechaRevelacion.formatted(date: .abbreviated, time: .omitted))", color: Tema.coral)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .tarjetaRevista(radio: 24, sombra: false)
+    }
+
+    /// «Faltan 23 días», «¡Es mañana!», «En curso · día 2 de 5», «Escapada vivida».
+    private var antetitulo: String {
+        let e = escapada
+        if oculto { return "Sorpresa" }
+        if e.yaVivida { return "Escapada vivida" }
+        if e.haEmpezado { return "En curso · día \(e.diaDeHoy ?? 1) de \(e.totalDias)" }
+        return e.diasHastaInicio == 1 ? "¡Es mañana!" : "Faltan \(e.diasHastaInicio) días"
+    }
+
+    /// El tiempo de hoy (si estáis de viaje) o el del primer día (cuando ya hay previsión).
+    /// En una sorpresa oculta nunca: el tiempo daría pistas del destino.
+    private var textoTiempo: String? {
+        let e = escapada
+        guard !oculto, !e.yaVivida, let lat = e.latitud, let lon = e.longitud else { return nil }
+        let fecha = e.haEmpezado ? Date() : e.fechaInicio
+        guard let p = tiempo.prevision(lat: lat, lon: lon, fecha: fecha) else { return nil }
+        return "\(e.haEmpezado ? "Hoy" : "Día 1") · \(p.emoji) \(p.textoTemperaturas)"
     }
 }

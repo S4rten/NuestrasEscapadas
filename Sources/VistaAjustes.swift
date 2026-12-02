@@ -25,14 +25,43 @@ struct AjustesView: View {
         return !limpio.isEmpty && limpio != sesion.miNombre
     }
 
+    /// «Ana y Luis» (o un texto general mientras cargan los miembros).
+    private var textoMiembros: String {
+        let nombres = almacen.miembros.map { $0.nombre.recortado }.filter { !$0.isEmpty }
+        switch nombres.count {
+        case 0: return "Vuestro espacio compartido"
+        case 2: return "\(nombres[0]) y \(nombres[1])"
+        default: return nombres.joined(separator: ", ")
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                // Cabecera de revista: el sello de la app y quiénes sois.
+                Section {
+                    HStack(spacing: 14) {
+                        SelloMarca(lado: 56)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Nuestras Escapadas")
+                                .font(.titular(.title3))
+                                .foregroundStyle(Tema.tinta)
+                            Text(textoMiembros)
+                                .font(.subheadline)
+                                .foregroundStyle(Tema.tintaSuave)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
+
                 Section("Sincronización") {
                     HStack {
                         // Verde solo si la nube ha contestado de verdad; rojo si algo la bloquea.
                         Circle()
-                            .fill(almacen.nubeConProblemas ? Color.red : (almacen.nubeAlDia ? Color.green : Color.orange))
+                            .fill(almacen.nubeConProblemas ? Color.red : (almacen.nubeAlDia ? Tema.salvia : Tema.ambar))
                             .frame(width: 10, height: 10)
                         Text(almacen.textoEstadoNube)
                             .font(.subheadline)
@@ -59,7 +88,7 @@ struct AjustesView: View {
                             Spacer()
                             if !almacen.fechasEspeciales.isEmpty {
                                 Text("\(almacen.fechasEspeciales.count)")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                             }
                         }
                     }
@@ -80,7 +109,7 @@ struct AjustesView: View {
                         Spacer()
                         Text(idCorto)
                             .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 } header: {
                     Text("Este iPhone")
@@ -113,12 +142,15 @@ struct AjustesView: View {
                 Section("Miembros") {
                     if almacen.miembros.isEmpty {
                         Text("Cargando…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     ForEach(almacen.miembros) { m in
                         HStack {
+                            // Los mismos colores que en las tareas: coral tú y azul marino tu pareja.
                             Image(systemName: m.id == sesion.miId ? "person.fill" : "person")
+                                .foregroundStyle(m.id == sesion.miId ? Tema.coral : Tema.marino)
                             Text(m.nombre)
+                                .foregroundStyle(Tema.tinta)
                             Spacer()
                             if m.id == sesion.miId {
                                 Chip(texto: "Tú")
@@ -128,7 +160,7 @@ struct AjustesView: View {
                     if !almacen.hayPareja(miId: sesion.miId) && !almacen.miembros.isEmpty {
                         Text("Aún no se ha unido tu pareja. Pásale el código de arriba.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
 
@@ -169,12 +201,12 @@ struct AjustesView: View {
                     if let fecha = divisas.ultimaActualizacion {
                         Text("Última actualización: \(fecha.formatted(date: .abbreviated, time: .shortened))")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     if let error = divisas.errorUltimaCarga {
                         Text(error)
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     }
                 } header: {
                     Text("Divisas")
@@ -192,6 +224,7 @@ struct AjustesView: View {
                     Text("No borra ningún viaje: siguen guardados en la nube. Podrás volver a entrar con el código.")
                 }
             }
+            .fondoPapel()
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -248,12 +281,12 @@ struct SeccionSeguridad: View {
             ForEach(almacen.accesos.sorted { $0.creadoEn < $1.creadoEn }) { acceso in
                 HStack {
                     Image(systemName: "iphone")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(acceso.nombre.isEmpty ? "iPhone sin nombre" : acceso.nombre)
                         Text("Desde el \(acceso.creadoEn.formatted(date: .abbreviated, time: .omitted))")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     Spacer()
                     if acceso.id == almacen.miUid {

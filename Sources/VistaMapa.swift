@@ -33,6 +33,8 @@ struct MapaView: View {
                             longitude: e.longitud ?? 0
                         )
                     )
+                    // Coral las que están por venir y verde las ya vividas.
+                    .tint(e.yaVivida ? Tema.salvia : Tema.coral)
                 }
             }
             .frame(height: 300)
@@ -49,32 +51,49 @@ struct MapaView: View {
                         ForEach(visibles) { e in
                             NavigationLink(value: e.id) {
                                 HStack(spacing: 12) {
-                                    Text(e.icono)
-                                        .font(.title3)
+                                    // Miniatura con la foto del destino, como en Próximas.
+                                    PortadaDestino(destino: e.destino, pais: e.paisCodigo, emoji: e.icono, tamanoEmoji: 20)
+                                        .frame(width: 44, height: 44)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(e.titulo)
-                                            .font(.subheadline.weight(.semibold))
+                                            .font(.titular(.headline))
+                                            .foregroundStyle(Tema.tinta)
+                                            .lineLimit(1)
                                         Text(e.destino)
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Tema.tintaSuave)
+                                            .lineLimit(1)
                                     }
                                     Spacer()
                                     if e.latitud == nil || e.longitud == nil {
                                         Image(systemName: "mappin.slash")
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Tema.tintaSuave)
+                                    } else {
+                                        // El mismo color que su chincheta del mapa.
+                                        Circle()
+                                            .fill(e.yaVivida ? Tema.salvia : Tema.coral)
+                                            .frame(width: 10, height: 10)
+                                            .accessibilityLabel(e.yaVivida ? "Ya vivida" : "Por venir")
                                     }
                                 }
                             }
                         }
+                    } header: {
+                        CabeceraSeccion(titulo: "Todas las escapadas")
                     } footer: {
-                        if conCoordenadas.count < visibles.count {
-                            Text("Las escapadas con el icono tachado no tienen ubicación exacta: edítalas y elige el destino de la lista de sugerencias.")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("En el mapa, en coral las escapadas que están por venir y en verde las ya vividas.")
+                            if conCoordenadas.count < visibles.count {
+                                Text("Las escapadas con el icono tachado no tienen ubicación exacta: edítalas y elige el destino de la lista de sugerencias.")
+                            }
                         }
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .fondoPapel()
         }
         .navigationDestination(for: String.self) { id in
             DetalleEscapadaView(escapadaId: id)

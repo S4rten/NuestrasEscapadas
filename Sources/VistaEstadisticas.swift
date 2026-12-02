@@ -62,6 +62,7 @@ struct EstadisticasView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .fondoPapel()
         .navigationTitle("Estadísticas")
         .navigationBarTitleDisplayMode(.inline)
         .task { await completarPaises() }
@@ -76,7 +77,7 @@ struct EstadisticasView: View {
         let diasConGasto = conGasto.reduce(0) { $0 + $1.totalDias }
         let gastoConGasto = conGasto.reduce(0) { $0 + gasto($1) }
 
-        return Section("En números") {
+        return Section {
             filaDato("Escapadas vividas", "\(vividas.count)")
             filaDato("Días de viaje", "\(totalDias)")
             filaDato("Total gastado", totalGasto.formatoDivisa())
@@ -84,6 +85,8 @@ struct EstadisticasView: View {
                 filaDato("Gasto medio por viaje", (gastoConGasto / Double(conGasto.count)).formatoDivisa())
                 filaDato("Coste medio por día", (diasConGasto > 0 ? gastoConGasto / Double(diasConGasto) : 0).formatoDivisa())
             }
+        } header: {
+            CabeceraSeccion(titulo: "En números")
         }
     }
 
@@ -99,7 +102,7 @@ struct EstadisticasView: View {
             .max { ($0.valoracion.media ?? 0) < ($1.valoracion.media ?? 0) }
 
         if masCaro != nil || masLargo != nil || mejorNota != nil {
-            Section("Récords") {
+            Section {
                 if let e = masCaro {
                     filaRecord("💸 El más caro", e, gasto(e).formatoDivisa())
                 }
@@ -112,6 +115,8 @@ struct EstadisticasView: View {
                 if let e = mejorNota, let media = e.valoracion.media {
                     filaRecord("⭐️ Mejor nota", e, String(format: "%.1f", media))
                 }
+            } header: {
+                CabeceraSeccion(titulo: "Récords")
             }
         }
     }
@@ -124,7 +129,7 @@ struct EstadisticasView: View {
         let anos = porAno.keys.sorted(by: >)
 
         if !anos.isEmpty {
-            Section("Por año") {
+            Section {
                 ForEach(anos, id: \.self) { ano in
                     let viajes = porAno[ano] ?? []
                     let dias = viajes.reduce(0) { $0 + $1.totalDias }
@@ -132,16 +137,20 @@ struct EstadisticasView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(String(ano))
-                                .font(.headline)
+                                .font(.cifra(.title3))
+                                .foregroundStyle(Tema.tinta)
                             Text("\(viajes.count) \(viajes.count == 1 ? "escapada" : "escapadas") · \(dias) \(dias == 1 ? "día" : "días")")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                         Spacer()
                         Text(total.formatoDivisa())
-                            .font(.subheadline.bold().monospacedDigit())
+                            .font(.cifra(.subheadline))
+                            .foregroundStyle(Tema.tinta)
                     }
                 }
+            } header: {
+                CabeceraSeccion(titulo: "Por año")
             }
         }
     }
@@ -166,8 +175,7 @@ struct EstadisticasView: View {
             }
             .padding(.vertical, 4)
 
-            ProgressView(value: Double(paises.count), total: Double(Paises.totalMundo))
-                .tint(.green)
+            BarraProgreso(valor: Double(paises.count) / Double(Paises.totalMundo), color: Tema.salvia)
 
             ForEach(paises) { p in
                 HStack(spacing: 12) {
@@ -178,7 +186,7 @@ struct EstadisticasView: View {
                     Spacer()
                     Text("\(p.viajes) \(p.viajes == 1 ? "viaje" : "viajes")")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
 
@@ -187,15 +195,15 @@ struct EstadisticasView: View {
                     ProgressView()
                     Text("Buscando el país de las escapadas antiguas…")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             } else if sinPais > 0 {
                 Text("\(sinPais) \(sinPais == 1 ? "escapada no tiene" : "escapadas no tienen") país porque no se localizó el destino. Edítalas y elige el destino de la lista de sugerencias.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         } header: {
-            Text("Países visitados")
+            CabeceraSeccion(titulo: "Países visitados")
         }
     }
 
@@ -204,9 +212,11 @@ struct EstadisticasView: View {
     private func filaDato(_ titulo: String, _ valor: String) -> some View {
         HStack {
             Text(titulo)
+                .foregroundStyle(Tema.tinta)
             Spacer()
             Text(valor)
-                .font(.subheadline.bold().monospacedDigit())
+                .font(.cifra(.headline))
+                .foregroundStyle(Tema.tinta)
         }
     }
 
@@ -215,23 +225,28 @@ struct EstadisticasView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(titulo)
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Text("\(e.icono) \(e.titulo)")
-                    .font(.subheadline.weight(.medium))
+                    .font(.titular(.subheadline))
+                    .foregroundStyle(Tema.tinta)
             }
             Spacer()
             Text(valor)
-                .font(.subheadline.bold().monospacedDigit())
+                .font(.cifra(.headline))
+                .foregroundStyle(Tema.tinta)
         }
     }
 
     private func datoGrande(_ valor: String, _ etiqueta: String) -> some View {
         VStack(spacing: 2) {
             Text(valor)
-                .font(.title2.bold().monospacedDigit())
+                .font(.cifra(.title))
+                .foregroundStyle(Tema.coral)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(etiqueta)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
         }
     }
 

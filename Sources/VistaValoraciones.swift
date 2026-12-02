@@ -33,7 +33,7 @@ struct SeccionValorarPlanes: View {
                             almacen.actualizar(a.id, en: .actividades, campos: ["repetiriamos": !a.repetiriamos])
                         } label: {
                             Image(systemName: a.repetiriamos ? "heart.fill" : "heart")
-                                .foregroundStyle(a.repetiriamos ? Color.pink : Color.secondary)
+                                .foregroundStyle(a.repetiriamos ? Tema.coral : Tema.tintaSuave)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel(a.repetiriamos ? "Repetiríamos" : "Marcar que repetiríamos")
@@ -44,7 +44,7 @@ struct SeccionValorarPlanes: View {
                     }
                 }
             } header: {
-                Text("Valorar planes y sitios · \(valorados)/\(total)")
+                CabeceraConCuenta(titulo: "Valorar planes y sitios", hechas: valorados, total: total)
             } footer: {
                 Text("❤️ = repetiríamos. Con las estrellas se forma vuestra lista de favoritos (en Recuerdos) y la guía para amigos.")
             }
@@ -76,7 +76,7 @@ struct SeccionGuiaAmigos: View {
             DisclosureGroup("Ver cómo queda") {
                 Text(texto)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .textSelection(.enabled)
             }
         } footer: {
@@ -172,18 +172,19 @@ struct FavoritosView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.nombreSitio)
-                                    .font(.subheadline.weight(.medium))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Tema.tinta)
                                 if a.repetiriamos {
                                     Text("❤️ Repetiríamos")
                                         .font(.caption2)
-                                        .foregroundStyle(.pink)
+                                        .foregroundStyle(Tema.coral)
                                 }
                             }
                             Spacer()
                             if a.estrellas > 0 {
                                 Text(String(repeating: "★", count: a.estrellas))
                                     .font(.caption)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Tema.ambar)
                             }
                         }
                     }
@@ -192,6 +193,7 @@ struct FavoritosView: View {
                 }
             }
         }
+        .fondoPapel()
         .navigationTitle("Vuestros favoritos")
         .navigationBarTitleDisplayMode(.inline)
     }

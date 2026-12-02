@@ -434,7 +434,7 @@ struct SeccionGuiaDestino: View {
                             ProgressView()
                             Text("Buscando la guía en Wikivoyage…")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 4) {
@@ -442,7 +442,7 @@ struct SeccionGuiaDestino: View {
                                  ? "No hay guía de «\(destino)» en Wikivoyage."
                                  : "La guía aún no se ha cargado.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                             Button("Buscar otra vez") {
                                 Task { await servicio.cargar(destino: destino, forzar: true) }
                             }
@@ -451,18 +451,26 @@ struct SeccionGuiaDestino: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Text("📖")
                             .font(.title2)
+                            .frame(width: 44, height: 44)
+                            .background(Tema.caja, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Guía de \(destino)")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.titular(.headline))
+                                .foregroundStyle(Tema.tinta)
                             Text("Del aeropuerto al centro, qué ver y qué comer · Wikivoyage")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                                 .lineLimit(1)
                         }
                     }
+                }
+            } header: {
+                // «El destino» va en la ficha del país; si no sale (viajes por España), aquí.
+                if !SeccionFichaPais.seVe(escapada) {
+                    CabeceraSeccion(titulo: "El destino")
                 }
             } footer: {
                 if abierta {
@@ -486,7 +494,7 @@ struct SeccionGuiaDestino: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("✈️ Del aeropuerto al centro\(g.llegarEnIngles ? " (en inglés)" : "")")
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Text(g.llegar)
                     .font(.caption)
                     .lineLimit(14)
@@ -499,7 +507,7 @@ struct SeccionGuiaDestino: View {
         if !g.ver.isEmpty {
             Text("📍 Qué ver\(g.verEnIngles ? " (nombres en inglés)" : "") · toca + para pasarlo a vuestras ideas")
                 .font(.caption.bold())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
             ForEach(g.ver, id: \.self) { sitio in
                 let yaEsta = estaEnIdeas(sitio)
                 HStack {
@@ -510,7 +518,7 @@ struct SeccionGuiaDestino: View {
                         if !yaEsta { anadirIdea(sitio) }
                     } label: {
                         Image(systemName: yaEsta ? "checkmark.circle.fill" : "plus.circle")
-                            .foregroundStyle(yaEsta ? Color.green : Color.accentColor)
+                            .foregroundStyle(yaEsta ? Tema.salvia : Tema.coral)
                     }
                     .buttonStyle(.borderless)
                 }
@@ -523,7 +531,7 @@ struct SeccionGuiaDestino: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("🥘 La cocina de aquí\(enIngles)")
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Text(cocina)
                     .font(.caption)
                     .lineLimit(10)
@@ -550,7 +558,7 @@ struct SeccionGuiaDestino: View {
         if !nombres.isEmpty {
             Text(titulo)
                 .font(.caption.bold())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
             ForEach(nombres, id: \.self) { nombre in
                 let yaEsta = estaEnIdeas(nombre)
                 HStack {
@@ -561,7 +569,7 @@ struct SeccionGuiaDestino: View {
                         if !yaEsta { anadirIdea(texto: textoIdea(nombre)) }
                     } label: {
                         Image(systemName: yaEsta ? "checkmark.circle.fill" : "plus.circle")
-                            .foregroundStyle(yaEsta ? Color.green : Color.accentColor)
+                            .foregroundStyle(yaEsta ? Tema.salvia : Tema.coral)
                     }
                     .buttonStyle(.borderless)
                 }

@@ -196,11 +196,11 @@ struct SeccionPrecioReserva: View {
                 if datos.importe > 0 && datos.tasa > 0 {
                     HStack {
                         Text(datos.numeroPersonas > 1 ? "1 persona equivale a" : "Equivale a")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                         Spacer()
                         Text(datos.importeEuros.formatoDivisa())
                             .font(.subheadline.bold().monospacedDigit())
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Tema.coral)
                     }
                 }
             }
@@ -209,11 +209,11 @@ struct SeccionPrecioReserva: View {
             if datos.tienePrecio && datos.numeroPersonas > 1 && datos.tasa > 0 {
                 HStack {
                     Text("Total en Gastos")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     Spacer()
                     Text(textoTotal)
                         .font(.subheadline.bold().monospacedDigit())
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tema.coral)
                         .multilineTextAlignment(.trailing)
                 }
             }
@@ -238,7 +238,7 @@ struct SeccionPrecioReserva: View {
                         Slider(value: $datos.porcentajePagador, in: 0...100, step: 5)
                         Text("Quien paga: \(Int(datos.porcentajePagador.rounded())) % · La otra persona: \(100 - Int(datos.porcentajePagador.rounded())) %")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
             }
@@ -346,7 +346,7 @@ struct FilaPrecioReserva: View {
                         .font(.caption.bold().monospacedDigit())
                     Text("Pagó \(nombre(g.pagadoPorId))\(textoReparto(g))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -356,7 +356,7 @@ struct FilaPrecioReserva: View {
                         .font(.caption.bold().monospacedDigit())
                     Text("· pagó \(nombre(g.pagadoPorId))\(textoReparto(g))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }

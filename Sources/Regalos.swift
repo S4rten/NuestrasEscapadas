@@ -102,7 +102,7 @@ struct SeccionRegalos: View {
             if lista.isEmpty {
                 Text("Apuntad a quién queréis traer algo y los encargos que os hagan (y si os los van a pagar).")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 let anteriores = almacen.personasDelUltimoViaje(antesDe: escapada)
                 if !anteriores.isEmpty {
                     Button {
@@ -125,14 +125,7 @@ struct SeccionRegalos: View {
                 Label("Añadir regalo o encargo", systemImage: "gift.fill")
             }
         } header: {
-            HStack {
-                Text("🎁 Regalos y encargos")
-                Spacer()
-                if !lista.isEmpty {
-                    Text("\(comprados)/\(lista.count)")
-                        .font(.caption.bold())
-                }
-            }
+            CabeceraConCuenta(titulo: "Regalos y encargos", hechas: comprados, total: lista.count)
         } footer: {
             if !lista.isEmpty {
                 Text("Toca un regalo para editarlo y el círculo para marcarlo como comprado. El penúltimo día del viaje os avisa si queda alguno.")
@@ -156,7 +149,7 @@ struct SeccionRegalos: View {
             if faltan.isEmpty {
                 Text("✅ ¡Todo comprado!")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Tema.salvia)
             } else {
                 Text("🛍️ Faltan \(faltan.count) de \(lista.count): \(Regalos.textoPersonas(faltan))")
                     .font(.subheadline.weight(.semibold))
@@ -166,12 +159,12 @@ struct SeccionRegalos: View {
                      ? "Gastado en regalos: \(gastado.formatoDivisa()) de \(previsto.formatoDivisa()) previstos"
                      : "Gastado en regalos: \(gastado.formatoDivisa())")
                     .font(.caption)
-                    .foregroundStyle(previsto > 0 && gastado > previsto ? Color.red : Color.secondary)
+                    .foregroundStyle(previsto > 0 && gastado > previsto ? Color.red : Tema.tintaSuave)
             }
             if debenTotal > 0 {
                 Text("💶 Os deben \(debenTotal.formatoDivisa()) de encargos: \(Regalos.textoPersonas(deben))")
                     .font(.caption.bold())
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Tema.ambar)
             }
         }
         .padding(.vertical, 2)
@@ -186,7 +179,7 @@ struct SeccionRegalos: View {
             } label: {
                 Image(systemName: r.comprado ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(r.comprado ? Color.green : Color.secondary)
+                    .foregroundStyle(r.comprado ? Tema.salvia : Tema.tintaSuave)
             }
             .buttonStyle(.borderless)
 
@@ -194,10 +187,10 @@ struct SeccionRegalos: View {
                 Text(r.que.recortado.isEmpty ? "Algo para \(r.paraQuien)" : r.que)
                     .font(.subheadline.weight(.medium))
                     .strikethrough(r.comprado)
-                    .foregroundStyle(r.comprado ? Color.secondary : Color.primary)
+                    .foregroundStyle(r.comprado ? Tema.tintaSuave : Tema.tinta)
                 Text(detalle(r))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(3)
                 if r.pendienteDeCobro {
                     if r.precio > 0 {
@@ -209,11 +202,11 @@ struct SeccionRegalos: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
-                        .tint(.orange)
+                        .tint(Tema.ambar)
                     } else {
                         Text("Apuntad el precio para saber cuánto os debe")
                             .font(.caption2)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     }
                 }
             }
@@ -222,11 +215,11 @@ struct SeccionRegalos: View {
 
             if r.comprado && r.precio > 0 {
                 Text(r.precio.formatoDivisa())
-                    .font(.subheadline.monospacedDigit())
+                    .font(.cifra(.subheadline))
             } else if !r.comprado && r.presupuesto > 0 {
                 Text("≤ \(r.presupuesto.formatoDivisa())")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         }
         .contentShape(Rectangle())
@@ -392,6 +385,7 @@ struct FormularioRegalo: View {
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle(existente == nil ? "Nuevo regalo" : (esEncargo ? "Encargo" : "Regalo"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

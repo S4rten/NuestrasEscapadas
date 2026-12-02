@@ -175,7 +175,7 @@ struct FilaRegalosTipicos: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("💡 Típico de \(RegalosTipicos.lugar(escapada))")
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(lista, id: \.self) { cosa in
@@ -199,8 +199,8 @@ struct FilaRegalosTipicos: View {
                                     .font(.caption)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
-                                    .background(Color.accentColor.opacity(0.12))
-                                    .foregroundStyle(Color.accentColor)
+                                    .background(Tema.coralSuave)
+                                    .foregroundStyle(Tema.coral)
                                     .clipShape(Capsule())
                             }
                         }
@@ -210,7 +210,7 @@ struct FilaRegalosTipicos: View {
                      ? "Toca uno para apuntarlo como regalo."
                      : "Toca uno para dárselo a quien aún no tiene regalo decidido.")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             .padding(.vertical, 2)
         }

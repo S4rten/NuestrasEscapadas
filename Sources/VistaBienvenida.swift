@@ -35,14 +35,19 @@ struct BienvenidaView: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(spacing: 8) {
-                        Text("✈️")
-                            .font(.system(size: 56))
+                    // Portada: el sello de la app y el nombre con letra de revista.
+                    VStack(spacing: 14) {
+                        SelloMarca(lado: 112)
+                            .rotationEffect(.degrees(-6))
+                            .padding(.top, 12)
+                            .padding(.bottom, 4)
                         Text("Nuestras Escapadas")
-                            .font(.title2.bold())
+                            .font(.titular(.largeTitle))
+                            .foregroundStyle(Tema.tinta)
+                            .multilineTextAlignment(.center)
                         Text("Vuestros viajes, planes y gastos, sincronizados entre los dos iPhones.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
@@ -52,6 +57,7 @@ struct BienvenidaView: View {
                 Section("Tu nombre") {
                     TextField("Cómo te ve tu pareja (ej: Álex)", text: $nombre)
                         .textInputAutocapitalization(.words)
+                        .listRowBackground(Tema.tarjeta)
                 }
 
                 Section {
@@ -61,24 +67,28 @@ struct BienvenidaView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .listRowBackground(Tema.tarjeta)
 
                     if modo == .crear {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Código de vuestro espacio")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                             Text(codigoNuevo)
                                 .font(.title3.bold().monospaced())
+                                .foregroundStyle(Tema.coral)
                                 .textSelection(.enabled)
                             Text("Tu pareja tendrá que escribir este código en su iPhone. Podrás volver a verlo en Ajustes.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
+                        .listRowBackground(Tema.tarjeta)
                     } else {
                         TextField("Código (ej: K7QM-X2PD-9TRW)", text: $codigoIntroducido)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .font(.body.monospaced())
+                            .listRowBackground(Tema.tarjeta)
                     }
                 } header: {
                     Text("Espacio compartido")
@@ -111,15 +121,20 @@ struct BienvenidaView: View {
                         continuar()
                     } label: {
                         HStack(spacing: 8) {
-                            if consultando { ProgressView() }
+                            if consultando {
+                                ProgressView()
+                                    .tint(Color.white)
+                            }
                             Text(modo == .crear ? "Crear y empezar" : "Unirme")
-                                .bold()
                         }
-                        .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(EstiloBotonPrincipal())
                     .disabled(!puedeContinuar)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
             }
+            .fondoPapel()
             .navigationTitle("Bienvenidos")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {

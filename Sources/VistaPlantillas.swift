@@ -75,7 +75,7 @@ struct SeccionPlantillasMaleta: View {
             if let aviso = aviso {
                 Text(aviso)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         } footer: {
             Text("Añade de golpe lo típico para playa, nieve, ciudad… Lo que ya esté en la lista no se repite.")

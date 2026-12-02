@@ -97,11 +97,12 @@ struct SeccionRetoDelDia: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text(textoHoy)
-                        .font(.headline)
+                        .font(.titular(.title3))
+                        .foregroundStyle(Tema.tinta)
                     if aceptado {
                         Label("Aceptado: ya está en vuestra lista de retos", systemImage: "checkmark.seal.fill")
                             .font(.caption.bold())
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Tema.salvia)
                     } else {
                         Button {
                             aceptar(textoHoy)
@@ -112,7 +113,9 @@ struct SeccionRetoDelDia: View {
                         .controlSize(.small)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
+                // El reto de hoy, destacado como una nota pegada en la página.
+                .listRowBackground(Tema.coralSuave)
 
                 // Retos de días anteriores que no se aceptaron (por si queréis recuperarlos).
                 let perdidos = (1..<hoy).map { RetosSorpresa.reto(escapadaId: escapada.id, dia: $0) }
@@ -121,7 +124,7 @@ struct SeccionRetoDelDia: View {
                     HStack {
                         Text(texto)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                         Spacer()
                         Button("Recuperar") { aceptar(texto) }
                             .font(.caption.bold())
@@ -132,19 +135,19 @@ struct SeccionRetoDelDia: View {
                 if hoy < escapada.totalDias {
                     Text("🔒 Mañana se desbloquea otro reto sorpresa.")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             } else if escapada.yaVivida {
                 Text("El viaje ha terminado. Los retos sorpresa que aceptasteis están en la lista de abajo.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             } else {
                 Text("🔒 Cada día del viaje se desbloqueará un reto sorpresa. ¡No se puede ver antes!")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         } header: {
-            Text("🎲 Reto sorpresa del día")
+            CabeceraSeccion(titulo: "🎲 Reto sorpresa del día")
         }
     }
 

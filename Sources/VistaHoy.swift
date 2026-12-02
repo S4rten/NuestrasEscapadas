@@ -275,54 +275,66 @@ struct TarjetaHoy: View {
         let dia = escapada.diaDeHoy ?? 1
         let pendientes = Array(almacen.pendientesDeHoy(de: escapada).prefix(3))
 
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Chip(texto: "HOY · DÍA \(dia) DE \(escapada.totalDias)", color: .green)
-                Spacer()
-                if let lat = escapada.latitud, let lon = escapada.longitud,
-                   let p = tiempo.prevision(lat: lat, lon: lon, fecha: Date()) {
-                    Text("\(p.emoji) \(p.textoTemperaturas)")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            // Portada del destino con «Hoy · día 2 de 4» y el tiempo de hoy.
+            PortadaDestino(destino: escapada.destino, pais: escapada.paisCodigo, emoji: escapada.icono,
+                           tamanoEmoji: 52, emojiEnEsquina: true)
+                .frame(height: 160)
+                .overlay { Tema.veloFoto }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Antetitulo(texto: "Hoy · día \(dia) de \(escapada.totalDias)", color: Color.white.opacity(0.92))
+                        Text(escapada.titulo)
+                            .font(.titular(.title2))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(2)
+                    }
+                    .padding(16)
+                    .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
                 }
-            }
+                .overlay(alignment: .topLeading) {
+                    if let lat = escapada.latitud, let lon = escapada.longitud,
+                       let p = tiempo.prevision(lat: lat, lon: lon, fecha: Date()) {
+                        Text("\(p.emoji) \(p.textoTemperaturas)")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .padding(12)
+                    }
+                }
 
-            Text("\(escapada.icono) \(escapada.titulo)")
-                .font(.headline)
-                .foregroundStyle(.primary)
-
-            if pendientes.isEmpty {
-                Text("Nada más planeado para hoy. ¡Disfrutad! ✨")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
+                if pendientes.isEmpty {
+                    Text("Nada más planeado para hoy. ¡Disfrutad! ✨")
+                        .font(.subheadline)
+                        .foregroundStyle(Tema.tintaSuave)
+                } else {
                     ForEach(pendientes) { e in
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             Text(e.todoElDia ? "Día" : (e.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—"))
                                 .font(.caption.bold().monospacedDigit())
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(Tema.coral)
                                 .frame(width: 48, alignment: .leading)
                             Text("\(e.icono) \(e.titulo)")
                                 .font(.subheadline)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Tema.tinta)
                                 .lineLimit(1)
                         }
                     }
                 }
-            }
 
-            Text("Toca para abrir el plan de hoy")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                Text("Toca para abrir el plan de hoy")
+                    .font(.caption2)
+                    .foregroundStyle(Tema.tintaSuave)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .tarjetaRevista(radio: 26)
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.green.opacity(0.4), lineWidth: 1.5)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(Tema.salvia.opacity(0.6), lineWidth: 1.5)
         )
         .task(id: escapada.id) {
             if let lat = escapada.latitud, let lon = escapada.longitud {
@@ -363,7 +375,7 @@ struct BotonesVoto: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
-            .tint(mio == 1 ? Color.green : Color.gray)
+            .tint(mio == 1 ? Tema.salvia : Tema.tintaSuave)
 
             Button {
                 almacen.votar(id, en: coleccion, miId: sesion.miId, valor: mio == -1 ? nil : -1)
@@ -373,10 +385,10 @@ struct BotonesVoto: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.mini)
-            .tint(mio == -1 ? Color.red : Color.gray)
+            .tint(mio == -1 ? Tema.coral : Tema.tintaSuave)
 
             if gustaALosDos {
-                Chip(texto: "❤️ Os gusta a los dos", color: .pink)
+                Chip(texto: "❤️ Os gusta a los dos", color: Tema.coral)
             }
         }
     }

@@ -86,18 +86,26 @@ struct YaVividoView: View {
                 }
 
                 if !podio.isEmpty {
-                    Section("🏆 Vuestro podio") {
+                    Section {
                         ForEach(Array(podio.enumerated()), id: \.element.id) { indice, e in
                             NavigationLink(value: e.id) {
                                 HStack(spacing: 12) {
-                                    Text(["🥇", "🥈", "🥉"][indice])
-                                        .font(.title2)
+                                    // La foto del destino con la medalla pegada en la esquina.
+                                    miniatura(e)
+                                        .overlay(alignment: .bottomTrailing) {
+                                            Text(["🥇", "🥈", "🥉"][indice])
+                                                .font(.title3)
+                                                .offset(x: 6, y: 6)
+                                        }
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(e.titulo)
-                                            .font(.subheadline.weight(.semibold))
+                                            .font(.titular(.headline))
+                                            .foregroundStyle(Tema.tinta)
+                                            .lineLimit(1)
                                         Text(e.destino)
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Tema.tintaSuave)
+                                            .lineLimit(1)
                                     }
                                     Spacer()
                                     if let media = e.valoracion.media {
@@ -106,6 +114,8 @@ struct YaVividoView: View {
                                 }
                             }
                         }
+                    } header: {
+                        CabeceraSeccion(titulo: "🏆 Vuestro podio")
                     }
                 }
 
@@ -124,46 +134,54 @@ struct YaVividoView: View {
                     }
                 }
 
-                Section("Todas las escapadas") {
+                Section {
                     if lista.isEmpty {
                         Text("Ninguna escapada cumple ese filtro.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     ForEach(lista) { e in
                         NavigationLink(value: e.id) {
                             filaRecuerdo(e)
                         }
                     }
+                } header: {
+                    CabeceraSeccion(titulo: "Todas las escapadas")
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .fondoPapel()
         .navigationDestination(for: String.self) { id in
             DetalleEscapadaView(escapadaId: id)
         }
     }
 
+    /// Miniatura con la foto del destino (o su degradado con el emoji), como en Próximas.
+    private func miniatura(_ e: Escapada) -> some View {
+        PortadaDestino(destino: e.destino, pais: e.paisCodigo, emoji: e.icono, tamanoEmoji: 24)
+            .frame(width: 52, height: 52)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     private func filaRecuerdo(_ e: Escapada) -> some View {
         HStack(spacing: 12) {
-            Text(e.icono)
-                .font(.title2)
-                .frame(width: 44, height: 44)
-                .background(Color(uiColor: .tertiarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            miniatura(e)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(e.titulo)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.titular(.headline))
+                    .foregroundStyle(Tema.tinta)
+                    .lineLimit(1)
                 Text("\(e.destino) · \(e.fechaInicio.formatted(.dateTime.month(.abbreviated).year()))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(1)
                 let gasto = almacen.totalGastado(e.id)
                 if gasto > 0 {
                     Text("💶 \(gasto.formatoDivisa())")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
             Spacer()

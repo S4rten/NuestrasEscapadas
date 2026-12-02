@@ -226,7 +226,7 @@ struct SugerenciasRetosView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Pensando retos…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
 
@@ -241,7 +241,7 @@ struct SugerenciasRetosView: View {
                                     .foregroundStyle(.primary)
                                 Spacer(minLength: 0)
                                 Image(systemName: anadido ? "checkmark.circle.fill" : "plus.circle")
-                                    .foregroundStyle(anadido ? Color.green : Color.accentColor)
+                                    .foregroundStyle(anadido ? Tema.salvia : Tema.coral)
                             }
                         }
                     }
@@ -271,6 +271,7 @@ struct SugerenciasRetosView: View {
                     .disabled(cargando)
                 }
             }
+            .fondoPapel()
             .navigationTitle("Retos sugeridos")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

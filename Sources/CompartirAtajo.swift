@@ -71,7 +71,7 @@ struct GuardarEnlaceCompartidoView: View {
                         Label(texto, systemImage: "link")
                             .font(.caption)
                             .lineLimit(3)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     } header: {
                         Text("Lo que has compartido")
                     }
@@ -81,13 +81,13 @@ struct GuardarEnlaceCompartidoView: View {
                             ProgressView()
                             Text("Cargando vuestros viajes…")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     } else if candidatas.isEmpty {
                         Section {
                             Text("No tenéis ningún viaje próximo. Cread antes la escapada (botón + de Próximas) y volved a compartir el enlace.")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     } else {
                         Section {
@@ -100,15 +100,15 @@ struct GuardarEnlaceCompartidoView: View {
                                             .font(.title2)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(e.titulo)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(.primary)
+                                                .font(.titular(.headline))
+                                                .foregroundStyle(Tema.tinta)
                                             Text("\(e.destino) · \(e.fechaInicio.formatted(date: .abbreviated, time: .omitted))")
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(Tema.tintaSuave)
                                         }
                                         Spacer(minLength: 0)
                                         if e.diaDeHoy != nil {
-                                            Chip(texto: "En curso", color: .green)
+                                            Chip(texto: "En curso", color: Tema.salvia)
                                         }
                                         Image(systemName: "chevron.right")
                                             .font(.caption.bold())
@@ -123,6 +123,7 @@ struct GuardarEnlaceCompartidoView: View {
                         }
                     }
                 }
+                .fondoPapel()
                 .navigationTitle("Guardar en Escapadas")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -208,6 +209,7 @@ struct GuiaCompartirAtajoView: View {
                 Text("La app se abre, eliges el viaje y saca sola el sitio del vídeo o del mapa, como al pegar el enlace en Lista › Ideas.")
             }
         }
+        .fondoPapel()
         .navigationTitle("Compartir desde otras apps")
         .navigationBarTitleDisplayMode(.inline)
     }

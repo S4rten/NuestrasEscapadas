@@ -25,6 +25,8 @@ struct PlanSecciones: View {
     @State private var variosDias = false                  // el plan nuevo va en varios días (como «todo el día»)
     @State private var diasElegidos: Set<Int> = []
     @State private var borrandoGrupo: Actividad? = nil     // plan de varios días que se quiere borrar
+    @State private var anadiendo = false                   // el formulario de «Añadir un plan» está abierto
+    @FocusState private var nombreEnfocado: Bool
 
     /// Modo "Hoy": si estáis de viaje, el Plan se abre directamente en el día de hoy.
     init(escapada: Escapada, hoja: Binding<HojaDetalle?>) {
@@ -39,26 +41,107 @@ struct PlanSecciones: View {
     }
 
     var body: some View {
+        // Los días del viaje, arriba del todo: todo lo de debajo es del día elegido.
+        if escapada.totalDias > 1 {
+            Section {
+                selectorDias
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+        }
+
+        // Lo siguiente que toca hoy. «¿Y ahora qué?» y «Necesito…» están en las herramientas de la ficha.
         if escapada.diaDeHoy == diaActivo {
             SeccionAhora(escapada: escapada)
-            // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift).
-            SeccionBotonYAhoraQue(hoja: $hoja)
-            // Baño, farmacia, cajero, súper o consigna más cerca (Necesito.swift).
-            SeccionBotonNecesito(hoja: $hoja)
         }
 
         SeccionTiempoDia(escapada: escapada, dia: diaActivo)
 
         SeccionPlanB(escapada: escapada, dia: diaActivo)
 
+        // Línea del tiempo del día: una raya con un punto en cada plan.
         Section {
-            if escapada.totalDias > 1 {
-                selectorDias
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+            let eventos = construirEventos()
+            let visibles = soloPendientes ? eventos.filter { !$0.completada } : eventos
+
+            if eventos.isEmpty {
+                Text(escapada.totalDias > 1 ? "Aún no hay nada planeado para el día \(diaActivo)." : "Aún no hay nada planeado.")
+                    .font(.subheadline)
+                    .foregroundStyle(Tema.tintaSuave)
+            } else if visibles.isEmpty {
+                Text("¡Todo hecho por hoy! 🎉")
+                    .font(.subheadline)
+                    .foregroundStyle(Tema.tintaSuave)
+            } else {
+                ForEach(Array(visibles.enumerated()), id: \.element.id) { i, evento in
+                    fila(evento, primero: i == 0, ultimo: i == visibles.count - 1)
+                    // Cuánto se tarda hasta el siguiente plan (si los dos están en el mapa).
+                    if i + 1 < visibles.count,
+                       let a = actividad(evento), let b = actividad(visibles[i + 1]),
+                       !a.todoElDia, !b.todoElDia {
+                        FilaTrayecto(desde: a, hasta: b)
+                    }
+                }
             }
 
+            // Añadir un plan: un botón que abre el formulario, así el día se lee de un vistazo.
+            if !anadiendo {
+                Button {
+                    anadiendo = true
+                    // Con el formulario ya en pantalla, el cursor va al nombre del sitio.
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        nombreEnfocado = true
+                    }
+                } label: {
+                    Label(escapada.totalDias > 1 ? "Añadir un plan al día \(diaActivo)" : "Añadir un plan", systemImage: "plus.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+        } header: {
+            cabeceraDia
+        }
+
+        if anadiendo {
+            seccionAnadir
+        }
+
+        SeccionMapaDia(escapada: escapada, dia: diaActivo)
+
+        SeccionGastosDelDia(escapada: escapada, dia: diaActivo, hoja: $hoja)
+    }
+
+    // MARK: Cabecera del día
+
+    /// «Viernes, 13 de marzo» con letra de revista, y encima «Hoy · día 2 de 5».
+    private var cabeceraDia: some View {
+        let texto = escapada.fechaParaDia(diaActivo).formatted(.dateTime.weekday(.wide).day().month(.wide))
+        let esHoy = escapada.diaDeHoy == diaActivo
+        let posicion = escapada.totalDias > 1 ? "Día \(diaActivo) de \(escapada.totalDias)" : "El plan"
+        return HStack(alignment: .lastTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Antetitulo(texto: esHoy ? "Hoy · \(posicion)" : posicion, color: esHoy ? Tema.salvia : Tema.tintaSuave)
+                Text(texto.prefix(1).uppercased() + texto.dropFirst())
+                    .font(.titular(.title3))
+                    .foregroundStyle(Tema.tinta)
+            }
+            Spacer()
+            Button {
+                soloPendientes.toggle()
+            } label: {
+                Text(soloPendientes ? "Ver todos" : "Solo pendientes")
+                    .font(.caption.bold())
+            }
+        }
+        .textCase(nil)
+    }
+
+    // MARK: Añadir un plan
+
+    private var seccionAnadir: some View {
+        Section {
             TextField("Sitio o plan (ej: Museo del Prado)", text: $nombre)
+                .focused($nombreEnfocado)
                 // Los planes nuevos se sitúan en el mapa desde la ficha entera (VistaDetalle,
                 // `UbicadorPlanes.situarViaje`): aquí solo funcionaba con esta fila en pantalla.
                 // «Poner hora» / «Cambiar hora, día o ubicación» se abre con `hoja = .horaPlan(…)`:
@@ -106,113 +189,117 @@ struct PlanSecciones: View {
                 anadir()
             } label: {
                 Label(textoBotonAnadir, systemImage: "plus.circle.fill")
+                    .font(.headline)
             }
             .disabled(nombre.recortado.isEmpty || (enVariosDias && diasElegidos.isEmpty))
+
+            // Se queda abierto para añadir varios seguidos; lo escrito no se pierde al cerrarlo.
+            Button {
+                nombreEnfocado = false
+                anadiendo = false
+            } label: {
+                Text("Cerrar")
+                    .foregroundStyle(Tema.tintaSuave)
+            }
         } header: {
             Text(textoCabeceraAnadir)
         } footer: {
             Text("En «Ubicación exacta» escribe el sitio y elige una de las sugerencias del mapa: así sale justo en el mapa del día y «Cómo llegar» te lleva a la puerta. Si no la pones, la app lo busca sola por el nombre. «Ocupa todo el día» es para planes como un parque de atracciones o una excursión: se queda fijo arriba del día. «Varios días» pone el mismo plan en cada día que marques (por ejemplo, 3 días en Mérida), como «todo el día». «Si llueve» sirve para proponeros un plan B cuando el día venga con lluvia.")
         }
-
-        Section {
-            let eventos = construirEventos()
-            let visibles = soloPendientes ? eventos.filter { !$0.completada } : eventos
-
-            if eventos.isEmpty {
-                Text("Aún no hay nada planeado para el día \(diaActivo).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if visibles.isEmpty {
-                Text("¡Todo hecho por hoy! 🎉")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(visibles.enumerated()), id: \.element.id) { i, evento in
-                    fila(evento)
-                    // Cuánto se tarda hasta el siguiente plan (si los dos están en el mapa).
-                    if i + 1 < visibles.count,
-                       let a = actividad(evento), let b = actividad(visibles[i + 1]),
-                       !a.todoElDia, !b.todoElDia {
-                        FilaTrayecto(desde: a, hasta: b)
-                    }
-                }
-            }
-        } header: {
-            HStack {
-                Text("Línea del tiempo · Día \(diaActivo)")
-                Spacer()
-                Button {
-                    soloPendientes.toggle()
-                } label: {
-                    Text(soloPendientes ? "Ver todos" : "Solo pendientes")
-                        .font(.caption2.bold())
-                }
-            }
-        }
-
-        SeccionMapaDia(escapada: escapada, dia: diaActivo)
-
-        SeccionGastosDelDia(escapada: escapada, dia: diaActivo, hoja: $hoja)
     }
 
     // MARK: Selector de día
 
     private var selectorDias: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(1...escapada.totalDias, id: \.self) { d in
-                    let activo = diaActivo == d
-                    Button {
-                        dia = d
-                    } label: {
-                        VStack(spacing: 2) {
-                            Text(escapada.diaDeHoy == d ? "Hoy" : "Día \(d)")
-                                .font(.caption.bold())
-                            Text(escapada.fechaParaDia(d).formatted(.dateTime.day().month(.abbreviated)))
-                                .font(.caption2)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(activo ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
-                        .foregroundStyle(activo ? Color.white : Color.primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(1...escapada.totalDias, id: \.self) { d in
+                        botonDia(d)
+                            .id(d)
                     }
-                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+            }
+            // El día elegido (hoy, si estáis de viaje) siempre a la vista, aunque el viaje sea largo.
+            .onAppear {
+                proxy.scrollTo(diaActivo, anchor: .center)
+            }
+            .onChange(of: diaActivo) { _, nuevo in
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(nuevo, anchor: .center)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
         }
+    }
+
+    /// Un día del selector, como la hoja de un calendario: «VIE», «13», «Día 2» (o «Hoy»).
+    private func botonDia(_ d: Int) -> some View {
+        let activo = diaActivo == d
+        let esHoy = escapada.diaDeHoy == d
+        let fecha = escapada.fechaParaDia(d)
+        let forma = RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous)
+        return Button {
+            dia = d
+        } label: {
+            VStack(spacing: 2) {
+                Text(fecha.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(activo ? Color.white.opacity(0.85) : Tema.tintaSuave)
+                Text(fecha.formatted(.dateTime.day()))
+                    .font(.cifra(.title3))
+                    .foregroundStyle(activo ? Color.white : Tema.tinta)
+                Text(esHoy ? "Hoy" : "Día \(d)")
+                    .font(.caption2.weight(esHoy ? .bold : .regular))
+                    .foregroundStyle(activo ? Color.white : (esHoy ? Tema.salvia : Tema.tintaSuave))
+            }
+            .frame(minWidth: 54)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .background(activo ? Tema.coral : Tema.tarjeta, in: forma)
+            .overlay {
+                forma.strokeBorder(activo ? Color.clear : (esHoy ? Tema.salvia : Tema.linea), lineWidth: esHoy && !activo ? 1.5 : 0.5)
+            }
+            .contentShape(forma)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(activo ? .isSelected : [])
     }
 
     // MARK: Fila de la línea del tiempo
 
-    private func fila(_ evento: EventoLinea) -> some View {
+    private func fila(_ evento: EventoLinea, primero: Bool, ultimo: Bool) -> some View {
         // El plan de esta fila (si lo es), buscado una sola vez.
         let plan = actividad(evento)
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(spacing: 4) {
-                Text(evento.todoElDia ? "Todo\nel día" : (evento.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—"))
-                    .font(.caption2.bold().monospacedDigit())
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(evento.completada ? Color.secondary : Color.accentColor)
-                Circle()
-                    .fill(evento.completada ? Color.green : Color.accentColor)
-                    .frame(width: 8, height: 8)
-            }
-            .frame(width: 52)
-            // Tocar la hora de un plan abre el selector de hora.
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if let a = plan { hoja = .horaPlan(a) }
-            }
+        // El punto: coral los planes, marino vuelos, trenes y alojamiento, ámbar «todo el día» y verde lo hecho.
+        let colorPunto: Color = evento.completada ? Tema.salvia
+            : (evento.todoElDia ? Tema.ambar : (evento.actividadId == nil ? Tema.marino : Tema.coral))
+        return HStack(alignment: .top, spacing: MedidasLinea.separacion) {
+            Text(evento.todoElDia ? "Todo\nel día" : (evento.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—"))
+                .font(evento.todoElDia ? Font.caption2.bold() : Font.cifra(.subheadline))
+                .multilineTextAlignment(.trailing)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(evento.completada ? Tema.tintaSuave : (evento.todoElDia ? Tema.ambar : Tema.coral))
+                .frame(width: MedidasLinea.hora, alignment: .trailing)
+                .padding(.top, 1)
+                // Tocar la hora de un plan abre el selector de hora.
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let a = plan { hoja = .horaPlan(a) }
+                }
+
+            // Hueco del carril: la raya y el punto se pintan detrás, en el fondo de la fila.
+            Color.clear
+                .frame(width: MedidasLinea.carril, height: 1)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
                     Text("\(evento.icono) \(evento.titulo)")
-                        .font(.subheadline.weight(.medium))
+                        .font(.subheadline.weight(.semibold))
                         .strikethrough(evento.completada)
-                        .foregroundStyle(evento.completada ? Color.secondary : Color.primary)
+                        .foregroundStyle(evento.completada ? Tema.tintaSuave : Tema.tinta)
                     if let a = plan, !Ambiente.emoji(Ambiente.de(a)).isEmpty {
                         Text(Ambiente.emoji(Ambiente.de(a)))
                             .font(.caption2)
@@ -221,14 +308,14 @@ struct PlanSecciones: View {
                 }
                 if !evento.subtitulo.isEmpty {
                     Text(evento.subtitulo)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 // Dirección del sitio elegido en el mapa.
                 if let a = plan, !a.direccion.isEmpty {
                     Text("📍 \(a.direccion)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(2)
                 }
                 // Plan sin hora (por ejemplo, venido de las ideas): ponérsela cuando ya se sepa.
@@ -269,12 +356,22 @@ struct PlanSecciones: View {
                 } label: {
                     Image(systemName: evento.completada ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
-                        .foregroundStyle(evento.completada ? Color.green : Color.secondary)
+                        .foregroundStyle(evento.completada ? Tema.salvia : Tema.tintaSuave)
                 }
                 .buttonStyle(.borderless)
             }
         }
-        .listRowBackground(evento.todoElDia ? Color.accentColor.opacity(0.12) : nil)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44, alignment: .top)
+        // La raya de la línea del tiempo: se une con la de las filas de arriba y de abajo
+        // (por eso estas filas no llevan márgenes arriba y abajo ni rayas de separación).
+        .background(alignment: .topLeading) {
+            CarrilLinea(arriba: !primero, abajo: !ultimo, punto: colorPunto)
+                .padding(.leading, MedidasLinea.hora + MedidasLinea.separacion)
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(evento.todoElDia ? Tema.ambar.opacity(0.12) : nil)
         .task(id: plan.map { ServicioHorarios.clave(de: $0) } ?? evento.id) {
             // Pide el horario de apertura cuando el plan ya está situado en el mapa.
             if let a = plan, a.latitud != nil {
@@ -463,5 +560,62 @@ struct PlanSecciones: View {
     private func construirEventos() -> [EventoLinea] {
         // Lógica compartida con el modo "Hoy" e Inicio (ver VistaHoy.swift).
         almacen.eventos(de: escapada, dia: diaActivo)
+    }
+}
+
+// ============================================================================
+// LA RAYA DE LA LÍNEA DEL TIEMPO
+// ============================================================================
+
+/// Medidas de la línea del tiempo (las comparten las filas de planes y las de trayecto,
+/// para que la raya caiga siempre en el mismo sitio).
+enum MedidasLinea {
+    /// Columna de la hora.
+    static let hora: CGFloat = 50
+    /// Columna de la raya con los puntos.
+    static let carril: CGFloat = 16
+    /// Separación entre columnas.
+    static let separacion: CGFloat = 8
+}
+
+/// La raya vertical de la línea del tiempo, con el punto de cada plan.
+/// Va de arriba abajo de la fila; en la primera empieza en el punto y en la última acaba en él.
+struct CarrilLinea: View {
+    /// La raya viene de la fila de arriba.
+    var arriba = true
+    /// La raya sigue hacia la fila de abajo.
+    var abajo = true
+    /// Color del punto del plan (nil en las filas de trayecto: solo raya).
+    var punto: Color? = nil
+    /// Altura del centro del punto, a la par que la primera línea del título.
+    var alturaPunto: CGFloat = 20
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let punto {
+                Rectangle()
+                    .fill(arriba ? Tema.linea : Color.clear)
+                    .frame(width: 2, height: max(0, alturaPunto - 6))
+                Circle()
+                    .fill(punto)
+                    .frame(width: 12, height: 12)
+                    // Aro del color de la tarjeta: el punto se despega de la raya.
+                    .overlay {
+                        Circle().strokeBorder(Tema.tarjeta, lineWidth: 2)
+                    }
+                Rectangle()
+                    .fill(abajo ? Tema.linea : Color.clear)
+                    .frame(width: 2)
+                    .frame(maxHeight: .infinity)
+            } else {
+                Rectangle()
+                    .fill(Tema.linea)
+                    .frame(width: 2)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .frame(width: MedidasLinea.carril)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityHidden(true)
     }
 }

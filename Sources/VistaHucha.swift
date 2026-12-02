@@ -58,42 +58,43 @@ struct TarjetaHucha: View {
         } label: {
             if let h = almacen.huchasActivas.first {
                 let r = ResumenHucha(hucha: h, aportaciones: almacen.aportacionesDe(hucha: h.id))
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("\(h.emoji) \(h.titulo)")
-                            .font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Antetitulo(texto: "Hucha")
+                            Text("\(h.emoji) \(h.titulo)")
+                                .font(.titular(.headline))
+                                .foregroundStyle(Tema.tinta)
+                        }
                         Spacer()
                         Text(r.conseguido ? "🎉 ¡Conseguido!" : "\(Int((r.progreso * 100).rounded())) %")
-                            .font(.caption.bold().monospacedDigit())
-                            .foregroundStyle(Color.accentColor)
+                            .font(.cifra(.title3))
+                            .foregroundStyle(r.conseguido ? Tema.salvia : Tema.coral)
                         Image(systemName: "chevron.right")
                             .font(.caption.bold())
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
-                    ProgressView(value: r.progreso)
-                        .tint(r.conseguido ? .green : .accentColor)
+                    BarraProgreso(valor: r.progreso, color: r.conseguido ? Tema.salvia : Tema.coral)
                     Text("\(r.ahorrado.formatoDivisa()) de \(r.objetivo.formatoDivisa())\(almacen.huchasActivas.count > 1 ? " · \(almacen.huchasActivas.count) huchas" : "")")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
-                .padding()
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(16)
+                .tarjetaRevista()
             } else {
                 HStack(spacing: 10) {
                     Text("🐷")
                         .font(.title3)
                     Text("Empezad una hucha para la próxima escapada")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     Spacer()
                     Image(systemName: "plus.circle.fill")
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tema.coral)
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 12)
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .tarjetaRevista()
             }
         }
         .buttonStyle(.plain)
@@ -122,7 +123,7 @@ struct HuchasView: View {
             }
 
             if !almacen.huchasActivas.isEmpty {
-                Section("Ahorrando") {
+                Section {
                     ForEach(almacen.huchasActivas) { h in
                         NavigationLink {
                             DetalleHuchaView(huchaId: h.id)
@@ -130,11 +131,13 @@ struct HuchasView: View {
                             fila(h)
                         }
                     }
+                } header: {
+                    CabeceraSeccion(titulo: "Ahorrando")
                 }
             }
 
             if !cerradas.isEmpty {
-                Section("Terminadas") {
+                Section {
                     ForEach(cerradas) { h in
                         NavigationLink {
                             DetalleHuchaView(huchaId: h.id)
@@ -143,9 +146,12 @@ struct HuchasView: View {
                                 .opacity(0.6)
                         }
                     }
+                } header: {
+                    CabeceraSeccion(titulo: "Terminadas")
                 }
             }
         }
+        .fondoPapel()
         .navigationTitle("Hucha")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -163,17 +169,30 @@ struct HuchasView: View {
 
     private func fila(_ h: Hucha) -> some View {
         let r = ResumenHucha(hucha: h, aportaciones: almacen.aportacionesDe(hucha: h.id))
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("\(h.emoji) \(h.titulo)")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(r.ahorrado.formatoDivisa()) / \(r.objetivo.formatoDivisa())")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+        return HStack(spacing: 12) {
+            Text(h.emoji)
+                .font(.title2)
+                .frame(width: 44, height: 44)
+                .background(Tema.caja)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(h.titulo)
+                        .font(.titular(.headline))
+                        .foregroundStyle(Tema.tinta)
+                        .lineLimit(1)
+                    Spacer()
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(r.ahorrado.formatoDivisa())
+                            .font(.cifra(.subheadline))
+                            .foregroundStyle(r.conseguido ? Tema.salvia : Tema.tinta)
+                        Text("/ \(r.objetivo.formatoDivisa())")
+                            .font(.caption)
+                            .foregroundStyle(Tema.tintaSuave)
+                    }
+                }
+                BarraProgreso(valor: r.progreso, color: r.conseguido ? Tema.salvia : Tema.coral)
             }
-            ProgressView(value: r.progreso)
-                .tint(r.conseguido ? .green : .accentColor)
         }
         .padding(.vertical, 4)
     }
@@ -216,23 +235,24 @@ struct DetalleHuchaView: View {
                 VStack(spacing: 10) {
                     Text(h.emoji)
                         .font(.system(size: 54))
+                    Antetitulo(texto: "Lleváis ahorrado")
                     Text(r.ahorrado.formatoDivisa())
-                        .font(.largeTitle.bold().monospacedDigit())
+                        .font(.cifra(.largeTitle))
+                        .foregroundStyle(Tema.tinta)
                         .contentTransition(.numericText())
                     Text("de \(r.objetivo.formatoDivisa())")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    ProgressView(value: r.progreso)
-                        .tint(r.conseguido ? .green : .accentColor)
-                        .scaleEffect(x: 1, y: 2)
+                        .foregroundStyle(Tema.tintaSuave)
+                    BarraProgreso(valor: r.progreso, color: r.conseguido ? Tema.salvia : Tema.coral, alto: 10)
                         .padding(.vertical, 6)
                     if r.conseguido {
                         Text("🎉 ¡Lo habéis conseguido!")
-                            .font(.headline)
-                            .foregroundStyle(.green)
+                            .font(.titular(.headline))
+                            .foregroundStyle(Tema.salvia)
                     } else {
                         Text("Faltan \(r.falta.formatoDivisa())")
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Tema.coral)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -287,33 +307,39 @@ struct DetalleHuchaView: View {
             let porPersona = Dictionary(grouping: aportaciones, by: { $0.autorId })
                 .mapValues { $0.reduce(0) { $0 + $1.importe } }
             if porPersona.count > 0 {
-                Section("Quién ha puesto qué") {
+                Section {
                     ForEach(porPersona.sorted { $0.value > $1.value }, id: \.key) { entrada in
                         HStack {
                             Text(almacen.nombre(de: entrada.key, miId: sesion.miId))
+                                .foregroundStyle(Tema.tinta)
                             Spacer()
                             Text(entrada.value.formatoDivisa())
-                                .font(.subheadline.monospacedDigit())
+                                .font(.cifra(.subheadline))
+                                .foregroundStyle(Tema.tinta)
                         }
                     }
+                } header: {
+                    CabeceraSeccion(titulo: "Quién ha puesto qué")
                 }
             }
 
             if !aportaciones.isEmpty {
-                Section("Movimientos") {
+                Section {
                     ForEach(aportaciones) { a in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.nota.isEmpty ? (a.importe >= 0 ? "Aportación" : "Retirada") : a.nota)
                                     .font(.subheadline)
+                                    .foregroundStyle(Tema.tinta)
                                 Text("\(almacen.nombre(de: a.autorId, miId: sesion.miId)) · \(a.fecha.formatted(date: .abbreviated, time: .omitted))")
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                             }
                             Spacer()
+                            // Verde lo que entra y coral lo que sale (sacar no es un error).
                             Text((a.importe >= 0 ? "+" : "−") + abs(a.importe).formatoDivisa())
-                                .font(.subheadline.bold().monospacedDigit())
-                                .foregroundStyle(a.importe >= 0 ? Color.green : Color.red)
+                                .font(.cifra(.subheadline))
+                                .foregroundStyle(a.importe >= 0 ? Tema.salvia : Tema.coral)
                         }
                         .swipeActions {
                             Button(role: .destructive) {
@@ -323,6 +349,8 @@ struct DetalleHuchaView: View {
                             }
                         }
                     }
+                } header: {
+                    CabeceraSeccion(titulo: "Movimientos")
                 }
             }
 
@@ -346,6 +374,7 @@ struct DetalleHuchaView: View {
                 }
             }
         }
+        .fondoPapel()
         .navigationTitle(h.titulo)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -431,6 +460,7 @@ struct FormularioHucha: View {
                     Text("Con fecha límite os diremos cuánto tenéis que ahorrar al mes.")
                 }
             }
+            .fondoPapel()
             .navigationTitle(existente == nil ? "Nueva hucha" : "Editar hucha")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {

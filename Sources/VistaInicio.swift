@@ -75,7 +75,7 @@ struct InicioView: View {
 
             NavigationStack {
                 DeseosView()
-                    .navigationTitle("Wishlist")
+                    .navigationTitle("Deseos")
             }
             .id(reinicios[3])
             .tabItem { Label("Deseos", systemImage: "star.fill") }
@@ -168,10 +168,9 @@ struct ProximasView: View {
                     let siguientes = Array(restantes.dropFirst())
                     if !siguientes.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("EN EL HORIZONTE")
-                                .font(.caption.bold())
-                                .foregroundStyle(.secondary)
+                            Antetitulo(texto: "En el horizonte")
                                 .padding(.horizontal, 4)
+                                .padding(.top, 6)
 
                             ForEach(siguientes) { escapada in
                                 NavigationLink(value: escapada.id) {
@@ -205,7 +204,7 @@ struct ProximasView: View {
             }
             .padding()
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Tema.papel)
         .navigationDestination(for: String.self) { id in
             DetalleEscapadaView(escapadaId: id)
         }
@@ -229,86 +228,88 @@ struct TarjetaCuentaAtras: View {
             ? "Se revela el \(escapada.fechaRevelacion.formatted(date: .abbreviated, time: .omitted))"
             : "💡 Pista: \(escapada.pistaSorpresa)"
 
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                Text(oculto ? "🎁" : escapada.icono)
-                    .font(.system(size: 34))
-                    .frame(width: 58, height: 58)
-                    .background(Color.accentColor.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        let antetitulo = oculto ? "Sorpresa" : (escapada.haEmpezado ? "En curso" : "Próxima parada")
+        let subtitulo = oculto ? "🔒 Destino secreto" : "\(escapada.destino) · \(escapada.rangoFechasCorto)"
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Chip(texto: oculto ? "SORPRESA" : (escapada.haEmpezado ? "EN CURSO" : "PRÓXIMA PARADA"))
-                    Text(oculto ? "Plan sorpresa" : escapada.titulo)
-                        .font(.title3.bold())
-                        .foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 0) {
+            // Portada: la foto del destino con el título encima, como en una revista.
+            PortadaDestino(destino: escapada.destino, pais: escapada.paisCodigo, emoji: escapada.icono,
+                           oculta: oculto, tamanoEmoji: 64, emojiEnEsquina: true)
+                .frame(height: 210)
+                .overlay { Tema.veloFoto }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Antetitulo(texto: antetitulo, color: Color.white.opacity(0.9))
+                        Text(oculto ? "Plan sorpresa" : escapada.titulo)
+                            .font(.titular(.title))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                        Text(subtitulo)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.92))
+                            .lineLimit(1)
+                    }
+                    .padding(18)
+                    .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
                 }
-                Spacer()
-                PuntoNovedad(escapadaId: escapada.id)
-            }
+                .overlay(alignment: .topLeading) {
+                    PuntoNovedad(escapadaId: escapada.id)
+                        .padding(14)
+                }
 
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(oculto ? "🔒 Destino secreto" : "📍 \(escapada.destino)")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.primary)
-                    Text(oculto ? textoPista : escapada.fechaInicio.formatted(date: .abbreviated, time: .omitted))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+            VStack(alignment: .leading, spacing: 16) {
                 if oculto {
-                    Image(systemName: "lock.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.accentColor)
-                        .padding(8)
-                        .background(Color.accentColor.opacity(0.12))
-                        .clipShape(Circle())
-                }
-            }
-            .padding(12)
-            .background(Color(uiColor: .tertiarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            TimelineView(.periodic(from: .now, by: 30)) { contexto in
-                let resto = Int(objetivo.timeIntervalSince(contexto.date))
-                if resto <= 0 {
-                    Label("¡Ya estáis de escapada!", systemImage: "sparkles")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(Color.accentColor)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Color.accentColor.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                } else {
-                    let dias = resto / 86400
-                    let horas = (resto % 86400) / 3600
-                    let minutos = (resto % 3600) / 60
-                    HStack(spacing: 10) {
-                        CajaContador(valor: "\(dias)", etiqueta: dias == 1 ? "Día" : "Días", destacado: true)
-                        CajaContador(valor: String(format: "%02d", horas), etiqueta: "Horas", destacado: false)
-                        CajaContador(valor: String(format: "%02d", minutos), etiqueta: "Minutos", destacado: false)
+                    HStack(spacing: 12) {
+                        Image(systemName: "lock.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Tema.coral)
+                            .frame(width: 34, height: 34)
+                            .background(Tema.coralSuave, in: Circle())
+                        Text(textoPista)
+                            .font(.subheadline)
+                            .foregroundStyle(Tema.tinta)
+                        Spacer(minLength: 0)
                     }
                 }
-            }
 
-            VStack(spacing: 6) {
-                HStack {
-                    Text("Preparativos listos")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(hechas)/\(tareas.count)")
-                        .font(.caption.bold())
-                        .foregroundStyle(Color.accentColor)
+                TimelineView(.periodic(from: .now, by: 30)) { contexto in
+                    let resto = Int(objetivo.timeIntervalSince(contexto.date))
+                    if resto <= 0 {
+                        Label("¡Ya estáis de escapada!", systemImage: "sparkles")
+                            .font(.titular(.headline))
+                            .foregroundStyle(Tema.coral)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Tema.coralSuave, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
+                    } else {
+                        let dias = resto / 86400
+                        let horas = (resto % 86400) / 3600
+                        let minutos = (resto % 3600) / 60
+                        HStack(spacing: 10) {
+                            CajaContador(valor: "\(dias)", etiqueta: dias == 1 ? "Día" : "Días", destacado: true)
+                            CajaContador(valor: String(format: "%02d", horas), etiqueta: "Horas", destacado: false)
+                            CajaContador(valor: String(format: "%02d", minutos), etiqueta: "Minutos", destacado: false)
+                        }
+                    }
                 }
-                ProgressView(value: tareas.isEmpty ? 0 : Double(hechas) / Double(tareas.count))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Preparativos listos")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Tema.tintaSuave)
+                        Spacer()
+                        Text("\(hechas)/\(tareas.count)")
+                            .font(.caption.bold().monospacedDigit())
+                            .foregroundStyle(Tema.coral)
+                    }
+                    BarraProgreso(valor: tareas.isEmpty ? 0 : Double(hechas) / Double(tareas.count))
+                }
             }
+            .padding(18)
         }
-        .padding(20)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: .black.opacity(0.05), radius: 12, y: 4)
+        .tarjetaRevista(radio: 26)
     }
 }
 
@@ -320,16 +321,15 @@ struct CajaContador: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(valor)
-                .font(.title2.bold().monospacedDigit())
-                .foregroundStyle(destacado ? Color.white : Color.primary)
+                .font(.cifra(.title))
+                .foregroundStyle(destacado ? Color.white : Tema.tinta)
             Text(etiqueta)
-                .font(.caption2)
-                .foregroundStyle(destacado ? Color.white.opacity(0.9) : Color.secondary)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(destacado ? Color.white.opacity(0.9) : Tema.tintaSuave)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(destacado ? Color.accentColor : Color(uiColor: .tertiarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(destacado ? Tema.coral : Tema.caja, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
     }
 }
 
@@ -342,27 +342,32 @@ struct FilaEscapada: View {
         let dias = escapada.diasHastaInicio
 
         HStack(spacing: 14) {
-            Text(oculto ? "🎁" : escapada.icono)
-                .font(.title2)
-                .frame(width: 48, height: 48)
-                .background(Color(uiColor: .tertiarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            // Miniatura con la foto del destino (o su degradado con el emoji).
+            PortadaDestino(destino: escapada.destino, pais: escapada.paisCodigo, emoji: escapada.icono,
+                           oculta: oculto, tamanoEmoji: 28)
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(oculto ? "Plan sorpresa" : escapada.titulo)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                    .font(.titular(.headline))
+                    .foregroundStyle(Tema.tinta)
+                    .lineLimit(1)
                 Text(oculto ? "🔒 \(escapada.pistaSorpresa.isEmpty ? "Destino secreto" : escapada.pistaSorpresa)" : escapada.destino)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(1)
+                if !oculto {
+                    Text(escapada.rangoFechasCorto)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Tema.tintaSuave)
+                }
             }
-            Spacer()
+            Spacer(minLength: 0)
             PuntoNovedad(escapadaId: escapada.id)
-            Chip(texto: escapada.haEmpezado ? "En curso" : (dias == 0 ? "¡Hoy!" : "En \(dias)d"))
+            Chip(texto: escapada.haEmpezado ? "En curso" : (dias == 0 ? "¡Hoy!" : "En \(dias) d"), color: Tema.coral)
         }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(12)
+        .tarjetaRevista(radio: 20)
     }
 }

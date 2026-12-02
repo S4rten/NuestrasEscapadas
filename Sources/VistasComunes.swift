@@ -31,10 +31,10 @@ struct InsigniaMedia: View {
             Text(String(format: "%.1f", media))
                 .font((grande ? Font.subheadline : Font.caption).bold().monospacedDigit())
         }
-        .foregroundStyle(.orange)
+        .foregroundStyle(Tema.ambar)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Color.orange.opacity(0.14))
+        .background(Tema.ambar.opacity(0.14))
         .clipShape(Capsule())
     }
 }
@@ -45,14 +45,14 @@ struct BannerError: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Tema.ambar)
             Text(mensaje)
                 .font(.caption)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Tema.tinta)
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(Color.orange.opacity(0.12))
+        .background(Tema.ambar.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
@@ -108,7 +108,8 @@ struct FilaEstrellas: View {
     var body: some View {
         HStack {
             Text(titulo)
-                .font(.caption.weight(.medium))
+                .font(.subheadline)
+                .foregroundStyle(Tema.tinta)
             Spacer()
             HStack(spacing: 4) {
                 ForEach(1...5, id: \.self) { estrella in
@@ -117,7 +118,7 @@ struct FilaEstrellas: View {
                     } label: {
                         Image(systemName: estrella <= puntuacion ? "star.fill" : "star")
                             .font(.subheadline)
-                            .foregroundStyle(estrella <= puntuacion ? Color.orange : Color.secondary.opacity(0.4))
+                            .foregroundStyle(estrella <= puntuacion ? Tema.ambar : Tema.tintaSuave.opacity(0.4))
                     }
                     .buttonStyle(.borderless)
                 }
@@ -139,18 +140,20 @@ struct EditorTextoGuardable: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // Como el título de una columna de revista, y el texto con la misma letra.
             Text(titulo)
-                .font(.caption.bold())
-                .foregroundStyle(.secondary)
+                .font(.titular(.headline))
+                .foregroundStyle(Tema.tinta)
             ZStack(alignment: .topLeading) {
                 if texto.isEmpty {
                     Text(placeholder)
-                        .font(.subheadline)
+                        .font(.system(.body, design: .serif))
                         .foregroundStyle(.tertiary)
                         .padding(.top, 8)
                         .padding(.leading, 5)
                 }
                 TextEditor(text: $texto)
+                    .font(.system(.body, design: .serif))
                     .focused($enfocado)
                     .frame(minHeight: 110)
             }

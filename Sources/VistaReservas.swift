@@ -33,7 +33,7 @@ struct ReservasSecciones: View {
                 Label("Añadir vuelo", systemImage: "airplane.circle.fill")
             }
         } header: {
-            Text("Vuelos")
+            CabeceraSeccion(titulo: "Vuelos")
         }
 
         // Trenes
@@ -59,7 +59,7 @@ struct ReservasSecciones: View {
                 Label("Añadir billete de tren", systemImage: "tram.circle.fill")
             }
         } header: {
-            Text("Trenes")
+            CabeceraSeccion(titulo: "Trenes")
         }
 
         // Coche de alquiler: recogida, devolución, combustible y fotos (CocheAlquiler.swift).
@@ -91,7 +91,7 @@ struct ReservasSecciones: View {
                 Label("Añadir hotel, apartamento o alojamiento", systemImage: "bed.double.fill")
             }
         } header: {
-            Text("Alojamiento")
+            CabeceraSeccion(titulo: "Alojamiento")
         } footer: {
             Text("Toca una reserva para editarla y desliza para borrarla. En los vuelos y trenes, «Billetes» guarda la tarjeta de embarque o el QR como foto.")
         }
@@ -119,7 +119,7 @@ struct ReservasSecciones: View {
                 Label("Añadir entrada o tour", systemImage: "ticket.fill")
             }
         } header: {
-            Text("Entradas y tours")
+            CabeceraSeccion(titulo: "Entradas y tours")
         } footer: {
             Text("Museos, parques, espectáculos, free tours o tours de pago. Con día salen en la línea del tiempo del Plan. El precio es el de 1 persona: en Gastos se apunta el de todas. En «Billetes» puedes guardar el QR de la entrada.")
         }
@@ -136,52 +136,66 @@ struct TarjetaVuelo: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Chip(texto: vuelo.trayecto.uppercased())
+                Chip(texto: vuelo.trayecto.uppercased(), color: Tema.coral)
                 Text([vuelo.aerolinea, vuelo.numeroVuelo].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Spacer()
                 Text(vuelo.diaSalidaLocal)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
 
-            HStack {
-                VStack(alignment: .leading) {
+            // Como en la tarjeta de embarque: los aeropuertos en grande y el avión en medio del trayecto.
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(vuelo.origen)
-                        .font(.title2.bold())
+                        .font(.titular(.largeTitle))
+                        .foregroundStyle(Tema.tinta)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                     if !vuelo.ciudadOrigen.isEmpty {
                         Text(vuelo.ciudadOrigen)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                             .lineLimit(1)
                     }
                     Text(vuelo.horaSalidaLocal)
-                        .font(.caption.bold())
-                        .foregroundStyle(Color.accentColor)
+                        .font(.cifra(.headline))
+                        .foregroundStyle(Tema.coral)
                 }
-                Spacer()
-                VStack(spacing: 2) {
-                    Image(systemName: "airplane")
-                        .foregroundStyle(Color.accentColor)
+
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        TrazoTrayecto()
+                        Image(systemName: "airplane")
+                            .font(.subheadline)
+                            .foregroundStyle(Tema.coral)
+                        TrazoTrayecto()
+                    }
                     if let minutos = vuelo.minutosDeVuelo {
                         Text(textoDuracion(minutos))
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
-                Spacer()
-                VStack(alignment: .trailing) {
+                .padding(.top, 14)
+
+                VStack(alignment: .trailing, spacing: 2) {
                     Text(vuelo.destino)
-                        .font(.title2.bold())
+                        .font(.titular(.largeTitle))
+                        .foregroundStyle(Tema.tinta)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                     if !vuelo.ciudadDestino.isEmpty {
                         Text(vuelo.ciudadDestino)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                             .lineLimit(1)
                     }
                     Text(vuelo.horaLlegadaLocal)
-                        .font(.caption.bold())
+                        .font(.cifra(.headline))
+                        .foregroundStyle(Tema.tinta)
                 }
             }
 
@@ -189,7 +203,7 @@ struct TarjetaVuelo: View {
                 HStack {
                     Text("🕐 Horas locales de cada aeropuerto")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     Spacer()
                 }
             }
@@ -199,12 +213,12 @@ struct TarjetaVuelo: View {
                     if !vuelo.terminalPuerta.isEmpty {
                         Label(vuelo.terminalPuerta, systemImage: "door.left.hand.open")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     if !vuelo.asiento.isEmpty {
                         Text("💺 \(vuelo.asiento)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                             .lineLimit(1)
                     }
                     Spacer()
@@ -217,13 +231,18 @@ struct TarjetaVuelo: View {
             // El mismo día del vuelo: retrasos, puerta y cinta (con la clave de horarios).
             FilaEstadoVuelo(vuelo: vuelo)
 
-            HStack(spacing: 8) {
-                if !vuelo.localizador.isEmpty {
-                    BotonCopiar(etiqueta: "Loc", valor: vuelo.localizador)
-                }
-                Spacer()
-                if let enlace = urlDesdeTexto(vuelo.urlReserva) {
-                    BotonEnlace(titulo: "Check-in", url: enlace, icono: "arrow.up.right.square")
+            let enlace = urlDesdeTexto(vuelo.urlReserva)
+            if !vuelo.localizador.isEmpty || enlace != nil {
+                // El troquel de la tarjeta de embarque, y debajo el localizador y el check-in.
+                TroquelBillete()
+                HStack(spacing: 8) {
+                    if !vuelo.localizador.isEmpty {
+                        BotonCopiar(etiqueta: "Loc", valor: vuelo.localizador)
+                    }
+                    Spacer()
+                    if let enlace {
+                        BotonEnlace(titulo: "Check-in", url: enlace, icono: "arrow.up.right.square")
+                    }
                 }
             }
         }
@@ -234,48 +253,82 @@ struct TarjetaVuelo: View {
 struct TarjetaTren: View {
     let tren: TrenViaje
 
+    /// Minutos de viaje (nil si la llegada no es después de la salida).
+    private var minutosDeViaje: Int? {
+        let m = Int(tren.fechaHoraLlegada.timeIntervalSince(tren.fechaHoraSalida) / 60)
+        return m > 0 ? m : nil
+    }
+
     var body: some View {
+        let enlace = urlDesdeTexto(tren.urlReserva)
         VStack(spacing: 12) {
             HStack {
-                Chip(texto: tren.trayecto.uppercased())
+                Chip(texto: tren.trayecto.uppercased(), color: Tema.coral)
                 Text("🚂 \(tren.operadora)")
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Spacer()
                 Text(tren.fechaHoraSalida.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
 
-            HStack {
-                VStack(alignment: .leading) {
-                    Text(tren.estacionOrigen)
-                        .font(.subheadline.bold())
+            // Las horas en grande y las estaciones debajo, con el tren en medio del trayecto.
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(tren.fechaHoraSalida.formatted(date: .omitted, time: .shortened))
-                        .font(.caption.bold())
-                        .foregroundStyle(Color.accentColor)
+                        .font(.cifra(.title2))
+                        .foregroundStyle(Tema.coral)
+                    Text(tren.estacionOrigen)
+                        .font(.titular(.subheadline))
+                        .foregroundStyle(Tema.tinta)
+                        .lineLimit(2)
                 }
-                Spacer()
-                Image(systemName: "tram.fill")
-                    .foregroundStyle(Color.accentColor)
-                Spacer()
-                VStack(alignment: .trailing) {
-                    Text(tren.estacionDestino)
-                        .font(.subheadline.bold())
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        TrazoTrayecto()
+                        Image(systemName: "tram.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Tema.coral)
+                        TrazoTrayecto()
+                    }
+                    if let m = minutosDeViaje {
+                        Text(textoDuracion(m))
+                            .font(.caption2)
+                            .foregroundStyle(Tema.tintaSuave)
+                    }
+                }
+                .frame(width: 84)
+                .padding(.top, 8)
+
+                VStack(alignment: .trailing, spacing: 2) {
                     Text(tren.fechaHoraLlegada.formatted(date: .omitted, time: .shortened))
-                        .font(.caption.bold())
+                        .font(.cifra(.title2))
+                        .foregroundStyle(Tema.tinta)
+                    Text(tren.estacionDestino)
+                        .font(.titular(.subheadline))
+                        .foregroundStyle(Tema.tinta)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(2)
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             FilaPrecioReserva(reservaId: tren.id)
 
-            HStack(spacing: 8) {
-                if !tren.localizador.isEmpty {
-                    BotonCopiar(etiqueta: "Loc", valor: tren.localizador)
-                }
-                Spacer()
-                if let enlace = urlDesdeTexto(tren.urlReserva) {
-                    BotonEnlace(titulo: "Billete", url: enlace, icono: "arrow.up.right.square")
+            if !tren.localizador.isEmpty || enlace != nil {
+                // El troquel del billete, y debajo el localizador y el enlace.
+                TroquelBillete()
+                HStack(spacing: 8) {
+                    if !tren.localizador.isEmpty {
+                        BotonCopiar(etiqueta: "Loc", valor: tren.localizador)
+                    }
+                    Spacer()
+                    if let enlace {
+                        BotonEnlace(titulo: "Billete", url: enlace, icono: "arrow.up.right.square")
+                    }
                 }
             }
         }
@@ -291,23 +344,35 @@ struct TarjetaAlojamiento: View {
         alojamiento.direccion.isEmpty ? "\(alojamiento.nombre) \(destino)" : alojamiento.direccion
     }
 
+    /// Noches entre la entrada y la salida.
+    private var noches: Int {
+        let d = Calendar.current.dateComponents([.day], from: alojamiento.entrada.inicioDelDia, to: alojamiento.salida.inicioDelDia).day ?? 0
+        return max(0, d)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(alojamiento.nombre.isEmpty ? "Alojamiento reservado" : alojamiento.nombre)
-                    .font(.headline)
-                if !alojamiento.direccion.isEmpty {
-                    Text("📍 \(alojamiento.direccion)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(alojamiento.nombre.isEmpty ? "Alojamiento reservado" : alojamiento.nombre)
+                        .font(.titular(.title3))
+                        .foregroundStyle(Tema.tinta)
+                    if !alojamiento.direccion.isEmpty {
+                        Text("📍 \(alojamiento.direccion)")
+                            .font(.caption)
+                            .foregroundStyle(Tema.tintaSuave)
+                    }
+                }
+                Spacer(minLength: 8)
+                if noches > 0 {
+                    Chip(texto: noches == 1 ? "1 noche" : "\(noches) noches", color: Tema.marino)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Entrada: \(alojamiento.entrada.formatted(date: .abbreviated, time: .shortened))", systemImage: "arrow.down.right.circle")
-                    .font(.caption.weight(.semibold))
-                Label("Salida: \(alojamiento.salida.formatted(date: .abbreviated, time: .shortened))", systemImage: "arrow.up.right.circle")
-                    .font(.caption.weight(.semibold))
+            // La entrada y la salida, una al lado de la otra.
+            HStack(spacing: 8) {
+                cajaFecha("Entrada", alojamiento.entrada)
+                cajaFecha("Salida", alojamiento.salida)
             }
 
             FilaPrecioReserva(reservaId: alojamiento.id)
@@ -326,5 +391,53 @@ struct TarjetaAlojamiento: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Caja con el día y la hora de la entrada o de la salida.
+    private func cajaFecha(_ titulo: String, _ fecha: Date) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(titulo.uppercased())
+                .font(.caption2.weight(.semibold))
+                .tracking(1)
+                .foregroundStyle(Tema.tintaSuave)
+            Text(fecha.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Tema.tinta)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(fecha.formatted(date: .omitted, time: .shortened))
+                .font(.cifra(.headline))
+                .foregroundStyle(Tema.coral)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Tema.caja, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// ============================================================================
+// PIEZAS DE LAS TARJETAS DE VIAJE
+// ============================================================================
+
+/// Trazo discontinuo entre el origen y el destino (a cada lado del avión o del tren).
+struct TrazoTrayecto: View {
+    var body: some View {
+        LineaDiscontinua()
+            .stroke(Tema.tintaSuave.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 4]))
+            .frame(maxWidth: .infinity)
+            .frame(height: 2)
+            .accessibilityHidden(true)
+    }
+}
+
+/// El troquel de un billete: una raya discontinua de lado a lado, antes del localizador.
+struct TroquelBillete: View {
+    var body: some View {
+        LineaDiscontinua()
+            .stroke(Tema.tintaSuave.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [6, 5]))
+            .frame(maxWidth: .infinity)
+            .frame(height: 2)
+            .accessibilityHidden(true)
     }
 }

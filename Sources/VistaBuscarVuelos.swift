@@ -61,7 +61,7 @@ struct NavegadorReserva: View {
         VStack(spacing: 8) {
             Text(mensaje)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
                 .multilineTextAlignment(.center)
             Button {
                 leer()
@@ -256,7 +256,7 @@ struct ClaveVuelosView: View {
                 if !resultado.isEmpty {
                     Text(resultado)
                         .font(.caption)
-                        .foregroundStyle(resultadoBueno ? Color.green : Color.orange)
+                        .foregroundStyle(resultadoBueno ? Tema.salvia : Tema.ambar)
                 }
 
                 if !almacen.claveVuelos.isEmpty {
@@ -275,6 +275,7 @@ struct ClaveVuelosView: View {
                 Text("Se guarda en vuestro espacio, así funciona en los dos iPhones. Al buscar solo se envían el nº de vuelo y el día.")
             }
         }
+        .fondoPapel()
         .navigationTitle("Horarios de vuelos")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -316,7 +317,7 @@ struct SeccionClaveVuelos: View {
                     Label("Horarios de vuelos", systemImage: "airplane.circle")
                     Spacer()
                     Text(almacen.claveVuelos.isEmpty ? "Sin activar" : "Activados")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
         } footer: {

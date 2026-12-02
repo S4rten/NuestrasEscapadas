@@ -37,6 +37,7 @@ struct DiagnosticoView: View {
             seccionCopia
             seccionMensajes
         }
+        .fondoPapel()
         .navigationTitle("Diagnóstico")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -76,7 +77,7 @@ struct DiagnosticoView: View {
                 Text("Identificador de esta app")
                 Text(identificador)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .textSelection(.enabled)
                 if identificador != Self.identificadorEsperado {
                     aviso("Sideloadly lo ha instalado con un sufijo. Las claves de Google limitadas a «Apps para iOS» (la de Firebase y la del mapa) tienen que incluir este identificador exacto; si no, Google rechaza la app: la nube no responde y el mapa sale gris.")
@@ -88,7 +89,7 @@ struct DiagnosticoView: View {
                 Text("Firma de la app")
                 Text(textoFirma)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         } header: {
             Text("Esta instalación")
@@ -137,7 +138,7 @@ struct DiagnosticoView: View {
                 Text("Clave guardada")
                 Text("\(resumenClave) · \(claveMapa.count) caracteres")
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 if !claveMapa.hasPrefix("AIza") {
                     aviso("No empieza por «AIza»: no parece una clave de Google.")
                 }
@@ -153,7 +154,7 @@ struct DiagnosticoView: View {
                 Text("Google Maps activado en esta apertura")
                 Text(estadoActivacionMapa)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         } header: {
             Text("Mapa de Google")
@@ -250,14 +251,14 @@ struct DiagnosticoView: View {
             Text(valor)
                 .font(.subheadline)
                 .multilineTextAlignment(.trailing)
-                .foregroundStyle(mal ? Color.orange : Color.secondary)
+                .foregroundStyle(mal ? Tema.ambar : Tema.tintaSuave)
         }
     }
 
     private func aviso(_ texto: String) -> some View {
         Text("⚠️ " + texto)
             .font(.caption)
-            .foregroundStyle(.orange)
+            .foregroundStyle(Tema.ambar)
     }
 
     /// "las 14:05" si es de hoy; si no, "el 3 dic, 14:05".

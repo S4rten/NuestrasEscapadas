@@ -119,17 +119,19 @@ struct SeccionPagosPareja: View {
                 ForEach(pagos) { pago in
                     HStack {
                         Image(systemName: "arrow.right.circle.fill")
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Tema.salvia)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(nombre(pago.deId)) → \(nombre(pago.aId))")
-                                .font(.subheadline.weight(.medium))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Tema.tinta)
                             Text(pago.fecha.formatted(date: .abbreviated, time: .shortened))
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                         Spacer()
                         Text(pago.importe.formatoDivisa())
-                            .font(.subheadline.bold().monospacedDigit())
+                            .font(.cifra(.subheadline))
+                            .foregroundStyle(Tema.tinta)
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {

@@ -360,7 +360,7 @@ struct SeccionCochesAlquiler: View {
                 }
             }
         } header: {
-            Text("Coche de alquiler")
+            CabeceraSeccion(titulo: "Coche de alquiler")
         } footer: {
             Text("La recogida y la devolución salen en el Plan y en los avisos. Haced fotos del coche al recogerlo y al devolverlo: quedan guardadas con la fecha, por si os cobran un golpe que ya tenía.")
         }
@@ -386,16 +386,16 @@ struct TarjetaCoche: View {
                 Spacer()
                 Text(coche.recogida.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("🚗 \(coche.nombreVisible)")
-                    .font(.headline)
+                    .font(.titular(.headline))
                 if !coche.modelo.isEmpty {
                     Text(coche.modelo)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
 
@@ -411,17 +411,17 @@ struct TarjetaCoche: View {
             if coche.politica != .otra {
                 Text("⛽ \(coche.politica.nombre). \(coche.politica.consejo)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             if !coche.seguro.isEmpty {
                 Text("🛡️ \(coche.seguro)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             if !coche.notas.isEmpty {
                 Text(coche.notas)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(3)
             }
 
@@ -550,7 +550,7 @@ struct FormularioCoche: View {
                     if coche.devolucion <= coche.recogida {
                         Text("⚠️ La devolución tiene que ser después de la recogida.")
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     }
                     Toggle("Se devuelve en el mismo sitio", isOn: $coche.mismoSitio)
                     if !coche.mismoSitio {
@@ -590,6 +590,7 @@ struct FormularioCoche: View {
 
                 SeccionPrecioReserva(datos: $precio, escapada: escapada)
             }
+            .fondoPapel()
             .navigationTitle(esNuevo ? "Coche de alquiler" : "Editar coche")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -702,19 +703,20 @@ struct FotosCocheView: View {
                 Section {
                     Text("Fotografiad cada lado del coche, los golpes y arañazos que tenga, las llantas, el cuentakilómetros y el indicador de combustible. Quedan guardadas con la fecha y las veis los dos.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     if guardando {
                         HStack(spacing: 8) {
                             ProgressView()
                             Text("Guardando…")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     }
                 }
                 seccion(.recogida)
                 seccion(.devolucion)
             }
+            .fondoPapel()
             .navigationTitle("Fotos del coche")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -781,7 +783,7 @@ struct FotosCocheView: View {
             if lista.isEmpty {
                 Text("Todavía no hay fotos.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
                     ForEach(lista) { b in

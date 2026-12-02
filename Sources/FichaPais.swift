@@ -97,6 +97,12 @@ struct SeccionFichaPais: View {
     /// Última actualización de Exteriores que ya se ha visto en esta escapada.
     private var claveVisto: String { "escapadas_exteriores_visto_\(escapada.id)" }
 
+    /// La ficha solo sale en los viajes al extranjero (con el país ya sabido).
+    static func seVe(_ escapada: Escapada) -> Bool {
+        let iso = escapada.paisCodigo.uppercased()
+        return !iso.isEmpty && iso != "ES"
+    }
+
     var body: some View {
         let iso = escapada.paisCodigo.uppercased()
         if !iso.isEmpty, iso != "ES" {
@@ -109,26 +115,29 @@ struct SeccionFichaPais: View {
                     } else {
                         Text("Aún no tenemos la ficha de este país. Consultad las recomendaciones de viaje de exteriores.gob.es.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Text(Paises.bandera(iso))
                             .font(.title2)
+                            .frame(width: 44, height: 44)
+                            .background(Tema.caja, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Ficha de \(Paises.nombre(iso))")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.titular(.headline))
+                                .foregroundStyle(Tema.tinta)
                             if let info = FichasPaises.datos[iso] {
                                 Text(resumen(info))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                                     .lineLimit(1)
                             }
                             if let f = exteriores.fichas[iso] {
                                 if Exteriores.cambioTrasPlanear(f, escapada: escapada) && f.actualizacion != vistoActualizacion {
                                     Text("🆕 Exteriores ha cambiado sus recomendaciones")
                                         .font(.caption.bold())
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Tema.ambar)
                                 }
                                 if !f.avisos.isEmpty {
                                     Text("⚠️ Hay zonas a las que desaconseja viajar")
@@ -139,6 +148,8 @@ struct SeccionFichaPais: View {
                         }
                     }
                 }
+            } header: {
+                CabeceraSeccion(titulo: "El destino")
             } footer: {
                 if abierta {
                     Text("Para viajeros con nacionalidad española. Los requisitos cambian: comprobadlos antes en exteriores.gob.es › Recomendaciones de viaje.")
@@ -200,7 +211,7 @@ struct SeccionFichaPais: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(titulo)
                     .font(.caption.bold())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Text(texto)
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)

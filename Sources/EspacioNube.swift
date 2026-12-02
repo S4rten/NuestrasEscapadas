@@ -178,14 +178,13 @@ struct SeccionEspacioNube: View {
                         Text("Usado")
                         Spacer()
                         Text("≈ \(EspacioNube.texto(m.total)) de 1 GB")
-                            .font(.subheadline.bold().monospacedDigit())
-                            .foregroundStyle(m.proporcion >= 0.8 ? Color.red : Color.primary)
+                            .font(.cifra(.subheadline))
+                            .foregroundStyle(m.proporcion >= 0.8 ? Color.red : Tema.tinta)
                     }
-                    ProgressView(value: m.proporcion)
-                        .tint(m.proporcion >= 0.8 ? Color.red : (m.proporcion >= 0.5 ? Color.orange : Color.green))
+                    BarraProgreso(valor: m.proporcion, color: m.proporcion >= 0.8 ? Color.red : (m.proporcion >= 0.5 ? Tema.ambar : Tema.salvia))
                     Text("\(m.porcentaje) % del espacio gratis")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 fila("📸 Fotos de los retos", detalle: "\(m.fotos)", bytes: m.bytesFotos)
                 fila("🎫 Billetes y fotos guardadas", detalle: "\(m.billetes)", bytes: m.bytesBilletes)
@@ -198,15 +197,15 @@ struct SeccionEspacioNube: View {
                 if m.estimadas > 0 {
                     Text("\(m.estimadas) \(m.estimadas == 1 ? "imagen no se ha visto" : "imágenes no se han visto") nunca en este iPhone: se cuentan con el tamaño medio de las demás.")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 Text("Medido \(m.fecha.formatted(.relative(presentation: .named))).")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             } else if !espacio.midiendo {
                 Text("Todavía sin medir.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
 
             Button {
@@ -233,7 +232,7 @@ struct SeccionEspacioNube: View {
             Spacer(minLength: 8)
             Text("\(detalle) · ≈ \(EspacioNube.texto(bytes))")
                 .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
         }
     }
 }

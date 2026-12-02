@@ -49,11 +49,11 @@ struct FormularioHoraPlan: View {
                     if let h = actividad.hora, !actividad.todoElDia {
                         Text("Ahora: a las \(h.formatted(date: .omitted, time: .shortened))")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     } else if !actividad.todoElDia {
                         Text("Ahora: sin hora fija")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 }
 
@@ -82,7 +82,7 @@ struct FormularioHoraPlan: View {
                     if let aviso = avisoApertura {
                         Text(aviso)
                             .font(.caption)
-                            .foregroundStyle(aviso.hasPrefix("⚠️") ? Color.orange : Color.secondary)
+                            .foregroundStyle(aviso.hasPrefix("⚠️") ? Tema.ambar : Tema.tintaSuave)
                     }
                 } header: {
                     Text("¿Cuándo?")
@@ -136,6 +136,7 @@ struct FormularioHoraPlan: View {
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle(actividad.hora == nil && !actividad.todoElDia ? "Poner hora" : "Editar plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

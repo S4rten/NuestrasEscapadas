@@ -21,52 +21,51 @@ struct GastosSecciones: View {
         SeccionPresupuesto(escapada: escapada, gastado: resumen.total, hoja: $hoja, deReservas: totalReservas)
 
         Section {
-            VStack(spacing: 10) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("TOTAL DEL VIAJE")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.secondary)
-                        Text(resumen.total.formatoDivisa())
-                            .font(.title2.bold().monospacedDigit())
-                        // Lo que le toca a cada uno según el reparto de cada gasto.
-                        if resumen.total > 0 {
-                            Text(textoPorPersona(resumen, pareja: pareja))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if totalReservas > 0 {
-                            Text("🎫 Incluye \(totalReservas.formatoDivisa()) de reservas")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+            VStack(alignment: .leading, spacing: 12) {
+                // El total en grande, como la cifra de un reportaje.
+                VStack(alignment: .leading, spacing: 4) {
+                    Antetitulo(texto: "Total del viaje")
+                    Text(resumen.total.formatoDivisa())
+                        .font(.cifra(.largeTitle))
+                        .foregroundStyle(Tema.tinta)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    // Lo que le toca a cada uno según el reparto de cada gasto.
+                    if resumen.total > 0 {
+                        Text(textoPorPersona(resumen, pareja: pareja))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Tema.coral)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("HA PAGADO")
-                            .font(.caption2.bold())
-                        Text("\(sesion.miNombre): \(resumen.pagadoPorMi.formatoDivisa())")
-                        Text("\(pareja): \(resumen.pagadoPorPareja.formatoDivisa())")
+                    if totalReservas > 0 {
+                        Text("🎫 Incluye \(totalReservas.formatoDivisa()) de reservas")
+                            .font(.caption2)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                }
+
+                // Lo que ha pagado cada uno, en dos cajas.
+                HStack(spacing: 8) {
+                    cajaPagado(sesion.miNombre, resumen.pagadoPorMi)
+                    cajaPagado(pareja, resumen.pagadoPorPareja)
                 }
 
                 if resumen.total > 0 && hayPareja {
+                    let enPaz = abs(resumen.saldo) < 0.01
                     HStack(spacing: 8) {
-                        Image(systemName: abs(resumen.saldo) < 0.01 ? "checkmark.seal.fill" : "arrow.left.arrow.right.circle.fill")
-                            .foregroundStyle(abs(resumen.saldo) < 0.01 ? Color.green : Color.accentColor)
+                        Image(systemName: enPaz ? "checkmark.seal.fill" : "arrow.left.arrow.right.circle.fill")
+                            .foregroundStyle(enPaz ? Tema.salvia : Tema.coral)
                         Text(textoSaldo(resumen.saldo, pareja: pareja))
                             .font(.caption.bold())
+                            .foregroundStyle(Tema.tinta)
                         Spacer()
                     }
-                    .padding(8)
-                    .background(Color(uiColor: .tertiarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(10)
+                    .background(enPaz ? Tema.salvia.opacity(0.12) : Tema.coralSuave,
+                                in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 6)
 
             if hayPareja && abs(resumen.saldo) >= 0.01 {
                 FilaSaldarCuentas(escapada: escapada, saldo: resumen.saldo)
@@ -91,7 +90,7 @@ struct GastosSecciones: View {
                 Label("Añadir gasto compartido", systemImage: "eurosign.circle.fill")
             }
         } header: {
-            Text("Gastos compartidos")
+            CabeceraSeccion(titulo: "Gastos compartidos")
         } footer: {
             Text("Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en Reservas (vuelos, trenes, alojamientos y entradas) aparecen aquí solos, con el total de todas las personas.")
         }
@@ -111,6 +110,25 @@ struct GastosSecciones: View {
             return "\(mia.formatoDivisa()) por persona"
         }
         return "Por persona: \(sesion.miNombre) \(mia.formatoDivisa()) · \(pareja) \(suya.formatoDivisa())"
+    }
+
+    /// «Ha pagado Ana · 320,00 €», en una caja.
+    private func cajaPagado(_ nombre: String, _ importe: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Ha pagado \(nombre)")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Tema.tintaSuave)
+                .lineLimit(1)
+            Text(importe.formatoDivisa())
+                .font(.cifra(.headline))
+                .foregroundStyle(Tema.tinta)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Tema.caja, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func textoSaldo(_ saldo: Double, pareja: String) -> String {
@@ -144,37 +162,42 @@ struct GastosSecciones: View {
     }
 
     private func filaGasto(_ gasto: Gasto) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Text(CategoriaGasto.icono(para: gasto.categoria))
                 .font(.title3)
+                .frame(width: 40, height: 40)
+                .background(Tema.caja, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(gasto.concepto)
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Tema.tinta)
                 Text("\(gasto.categoria) · Pagó \(gasto.pagadoPorId == sesion.miId ? sesion.miNombre : almacen.nombre(de: gasto.pagadoPorId, miId: sesion.miId)) · \(gasto.fecha.formatted(date: .abbreviated, time: .omitted))")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 if let reparto = textoRepartoConNombres(gasto) {
                     Text("⚖️ \(reparto)")
                         .font(.caption2.bold())
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tema.coral)
                 }
                 if gasto.esDeReserva {
                     Text(textoReserva(gasto))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 if gasto.codigoDivisa != "EUR" {
                     Text(gasto.importeOriginal.formatoDivisa(gasto.codigoDivisa))
-                        .font(.subheadline.bold().monospacedDigit())
+                        .font(.cifra(.subheadline))
+                        .foregroundStyle(Tema.tinta)
                     Text("≈ \(gasto.importe.formatoDivisa())")
                         .font(.caption2.bold().monospacedDigit())
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tema.coral)
                 } else {
                     Text(gasto.importe.formatoDivisa())
-                        .font(.subheadline.bold().monospacedDigit())
+                        .font(.cifra(.subheadline))
+                        .foregroundStyle(Tema.tinta)
                 }
             }
         }
@@ -288,7 +311,7 @@ struct FormularioGasto: View {
                     if let g = existente, g.esDeReserva, g.unidades > 1 {
                         Text("🎫 Es el precio de una reserva para \(g.unidades) personas: aquí va el total de todas. En Reservas se ve lo de 1 persona.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
 
                     NavigationLink {
@@ -298,7 +321,7 @@ struct FormularioGasto: View {
                             Text("Divisa")
                             Spacer()
                             Text("\(divisa) · \(DivisaInfo(id: divisa).nombre)")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                                 .lineLimit(1)
                         }
                     }
@@ -316,11 +339,11 @@ struct FormularioGasto: View {
                         if importe > 0 && tasa > 0 {
                             HStack {
                                 Text("Equivale a")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                                 Spacer()
                                 Text(equivalenteEuros.formatoDivisa())
                                     .font(.subheadline.bold().monospacedDigit())
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(Tema.coral)
                             }
                         }
                     } header: {
@@ -350,7 +373,7 @@ struct FormularioGasto: View {
                             Slider(value: $porcentajePagador, in: 0...100, step: 5)
                             Text("Quien paga: \(Int(porcentajePagador.rounded())) % · La otra persona: \(100 - Int(porcentajePagador.rounded())) %")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     }
 
@@ -381,6 +404,7 @@ struct FormularioGasto: View {
                     modoReparto = .todoQuienPaga
                 }
             }
+            .fondoPapel()
             .navigationTitle(existente == nil ? "Nuevo gasto" : "Editar gasto")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -578,6 +602,7 @@ struct SelectorDivisaView: View {
             }
         }
         .searchable(text: $busqueda, prompt: "Buscar divisa (ej: CZK, yen)")
+        .fondoPapel()
         .navigationTitle("Divisa")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -592,12 +617,12 @@ struct SelectorDivisaView: View {
                     .font(.body.monospaced())
                     .foregroundStyle(.primary)
                 Text(DivisaInfo(id: codigo).nombre)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(1)
                 Spacer()
                 if seleccion == codigo {
                     Image(systemName: "checkmark")
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Tema.coral)
                 }
             }
         }

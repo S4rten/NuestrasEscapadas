@@ -180,7 +180,7 @@ struct SeccionMaletaSugerida: View {
                                     .font(.subheadline)
                                 Text(s.motivo)
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Tema.tintaSuave)
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 0)

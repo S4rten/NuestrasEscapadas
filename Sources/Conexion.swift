@@ -38,7 +38,7 @@ struct BannerSinConexion: View {
                 icono: "wifi.slash",
                 titulo: "Sin conexión",
                 texto: "Podéis seguir usando la app con normalidad: los cambios se guardan en este iPhone y se sincronizan solos al volver la conexión.",
-                color: .orange
+                color: Tema.ambar
             )
         } else if almacen.nubeConProblemas {
             // Hay internet, pero la nube no contesta o no acepta los cambios (Almacen.comprobarNube).
@@ -53,7 +53,7 @@ struct BannerSinConexion: View {
                 icono: "arrow.triangle.2.circlepath",
                 titulo: "Sincronizando…",
                 texto: "Subiendo a la nube los cambios hechos sin conexión.",
-                color: .blue
+                color: Tema.marino
             )
         }
     }
@@ -67,7 +67,7 @@ struct BannerSinConexion: View {
                     .font(.caption.bold())
                 Text(texto)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             Spacer(minLength: 0)
         }

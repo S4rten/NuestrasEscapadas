@@ -148,7 +148,7 @@ struct ItinerarioFamiliaView: View {
                     Section {
                         Label("Es una sorpresa: pedidles que no digan nada 🤫", systemImage: "gift.fill")
                             .font(.subheadline)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.coral)
                     }
                 }
 
@@ -172,6 +172,7 @@ struct ItinerarioFamiliaView: View {
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle("Itinerario para la familia")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

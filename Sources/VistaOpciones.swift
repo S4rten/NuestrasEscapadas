@@ -88,7 +88,7 @@ struct OpcionesSecciones: View {
                 fila(o, masBarata: masBarata)
             }
         } header: {
-            Text("\(t.emoji) \(t.nombre) · \(lista.count)")
+            CabeceraSeccion(titulo: "\(t.emoji) \(t.nombre) · \(lista.count)")
         } footer: {
             if lista.count > 1, !lista.contains(where: { $0.elegida }) {
                 Text("Mantén pulsada una opción para elegirla.")
@@ -110,37 +110,38 @@ struct OpcionesSecciones: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(o.titulo)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(o.elegida ? Color.green : Color.primary)
+                    .font(.titular(.headline))
+                    .foregroundStyle(o.elegida ? Tema.salvia : Tema.tinta)
                 Spacer()
                 if o.precio > 0 {
                     Text(o.precio.formatoDivisa())
-                        .font(.subheadline.bold().monospacedDigit())
+                        .font(.cifra(.headline))
+                        .foregroundStyle(Tema.tinta)
                 }
             }
 
             HStack(spacing: 6) {
                 if o.elegida {
-                    Chip(texto: "✅ Elegida", color: .green)
+                    Chip(texto: "✅ Elegida", color: Tema.salvia)
                 }
                 if let barata = masBarata {
                     if barata.id == o.id {
-                        Chip(texto: "💰 La más barata", color: .orange)
+                        Chip(texto: "💰 La más barata", color: Tema.ambar)
                     } else if o.precio > 0 {
-                        Chip(texto: "+\((o.precio - barata.precio).formatoDivisa())", color: .gray)
+                        Chip(texto: "+\((o.precio - barata.precio).formatoDivisa())", color: Tema.tintaSuave)
                     }
                 }
                 if o.creadoPorId != sesion.miId && !o.creadoPorId.isEmpty {
                     Text("de \(almacen.nombre(de: o.creadoPorId, miId: sesion.miId))")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
 
             if !o.notas.isEmpty {
                 Text(o.notas)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
 
             HStack(spacing: 8) {
@@ -156,7 +157,7 @@ struct OpcionesSecciones: View {
                 if estaEnReservas(o) {
                     Text("✅ Ya está en Reservas › \(apartadoReservas(o.tipoOpcion))")
                         .font(.caption2.bold())
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Tema.salvia)
                 } else {
                     Button {
                         pasarAReservas(o)
@@ -215,7 +216,7 @@ struct OpcionesSecciones: View {
                 } label: {
                     Label("Elegir", systemImage: "checkmark.seal.fill")
                 }
-                .tint(.green)
+                .tint(Tema.salvia)
             }
         }
         .swipeActions(edge: .trailing) {
@@ -374,6 +375,7 @@ struct FormularioOpcion: View {
                         .lineLimit(2...5)
                 }
             }
+            .fondoPapel()
             .navigationTitle("Editar opción")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -127,11 +127,10 @@ struct FilaTrayecto: View {
 
     var body: some View {
         if let a = origen, let b = destino {
-            HStack(spacing: 8) {
-                Rectangle()
-                    .fill(Color.secondary.opacity(0.3))
-                    .frame(width: 2, height: 22)
-                    .frame(width: 52)
+            HStack(spacing: MedidasLinea.separacion) {
+                // Hueco de la hora y de la raya: la raya de la línea del tiempo (VistaPlan.swift) pasa por aquí.
+                Color.clear
+                    .frame(width: MedidasLinea.hora + MedidasLinea.separacion + MedidasLinea.carril, height: 1)
 
                 if let r = trayectos.resultado(a, b) {
                     let enMetro = metroUtil(r, trayectos.transporte(a, b))
@@ -157,6 +156,12 @@ struct FilaTrayecto: View {
                         .foregroundStyle(.tertiary)
                     Spacer()
                 }
+            }
+            // Tan alta como una fila normal de la lista: así la raya llega de punta a punta, sin cortes.
+            .frame(minHeight: 44)
+            .background(alignment: .leading) {
+                CarrilLinea()
+                    .padding(.leading, MedidasLinea.hora + MedidasLinea.separacion)
             }
             .listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))

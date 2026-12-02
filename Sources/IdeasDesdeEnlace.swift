@@ -629,6 +629,7 @@ struct IdeaDesdeEnlaceView: View {
                     ))
                 }
             }
+            .fondoPapel()
             .navigationTitle("Idea desde un enlace")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -671,13 +672,13 @@ struct IdeaDesdeEnlaceView: View {
                         ProgressView()
                         Text("Leyendo el enlace…")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                 } else if let d = datos {
                     if d.titulo.isEmpty {
                         Text("No se ha podido leer el texto (puede que sea privado). Buscad el sitio abajo.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     } else {
                         Text(d.titulo)
                             .font(.subheadline)
@@ -686,7 +687,7 @@ struct IdeaDesdeEnlaceView: View {
                     if !d.autor.isEmpty {
                         Text("de \(d.autor)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     BotonEnlace(titulo: "Ver", url: d.enlace, icono: d.fuente.icono)
                 } else {
@@ -706,7 +707,7 @@ struct IdeaDesdeEnlaceView: View {
                 ProgressView()
                 Text("Buscando el sitio en el mapa…")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         }
         ForEach(Array(sitios.enumerated()), id: \.offset) { _, s in
@@ -719,20 +720,20 @@ struct IdeaDesdeEnlaceView: View {
             } label: {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: marcado ? "checkmark.circle.fill" : "mappin.circle")
-                        .foregroundStyle(marcado ? Color.green : Color.red)
+                        .foregroundStyle(marcado ? Tema.salvia : Tema.coral)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.lugar.nombre)
                             .foregroundStyle(.primary)
                         if !s.lugar.direccion.isEmpty {
                             Text(s.lugar.direccion)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                         // Por qué cree la app que es este sitio.
                         if !s.motivos.isEmpty {
                             Text(s.motivos.joined(separator: " · "))
                                 .font(.caption2)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(Tema.salvia)
                         }
                     }
                     Spacer(minLength: 0)
@@ -757,7 +758,7 @@ struct IdeaDesdeEnlaceView: View {
         } else if !leyendo && !buscandoSitios && sitios.isEmpty && elegidoAMano == nil {
             Text("No se ha encontrado el sitio en el texto. Buscadlo aquí debajo o guardad la idea sin ubicación.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
         }
     }
 

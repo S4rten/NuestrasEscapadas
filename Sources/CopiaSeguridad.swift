@@ -208,7 +208,7 @@ struct SeccionCopiaSeguridad: View {
             if ultimaCopia > 0 {
                 Text("Última copia: \(Date(timeIntervalSince1970: ultimaCopia).formatted(date: .abbreviated, time: .shortened))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         } header: {
             Text("Copia de seguridad")

@@ -81,12 +81,12 @@ struct TarjetaEntrada: View {
                 Spacer()
                 Text(textoDia)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(entrada.tipoEntrada.emoji) \(entrada.nombreVisible)")
-                    .font(.headline)
+                    .font(.titular(.headline))
                 if entrada.conFecha && entrada.conHora {
                     Label(textoHora, systemImage: "clock")
                         .font(.caption.weight(.semibold))
@@ -95,12 +95,12 @@ struct TarjetaEntrada: View {
                 if !entrada.direccion.isEmpty {
                     Text("📍 \(entrada.direccion)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 if !entrada.notas.isEmpty {
                     Text(entrada.notas)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(3)
                 }
             }
@@ -202,7 +202,7 @@ struct FormularioEntrada: View {
                         if escapada.diaDelViaje(para: entrada.fecha) == nil {
                             Text(textoFueraDelViaje)
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Tema.ambar)
                         }
                     }
                 } header: {
@@ -237,6 +237,7 @@ struct FormularioEntrada: View {
 
                 SeccionPrecioReserva(datos: $precio, escapada: escapada)
             }
+            .fondoPapel()
             .navigationTitle(esNuevo ? "Nueva entrada" : "Editar entrada")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {

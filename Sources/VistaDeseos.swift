@@ -156,10 +156,12 @@ struct DeseosView: View {
             if let texto = celebracion {
                 Section {
                     Text(texto)
-                        .font(.headline)
+                        .font(.titular(.headline))
+                        .foregroundStyle(Tema.tinta)
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .listRowBackground(Color.green.opacity(0.15))
+                        .listRowBackground(Tema.salvia.opacity(0.15))
                 }
             }
 
@@ -183,14 +185,14 @@ struct DeseosView: View {
                          ? "Aún no hay deseos. Apuntad ese sitio del que siempre habláis 😉"
                          : "No hay deseos pendientes con este filtro.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 ForEach(pendientes) { d in
                     fila(d)
                 }
             } header: {
                 HStack {
-                    Text("Pendientes (\(pendientes.count))")
+                    CabeceraSeccion(titulo: "Pendientes · \(pendientes.count)")
                     Spacer()
                     Picker("Orden", selection: $orden) {
                         ForEach(OrdenDeseos.allCases) { o in
@@ -200,6 +202,7 @@ struct DeseosView: View {
                     .pickerStyle(.menu)
                     .font(.caption)
                 }
+                .textCase(nil)
             } footer: {
                 if !pendientes.isEmpty {
                     Text("Marca tus ganas con 👍 / 👎. Desliza a la derecha para marcarlo como cumplido y a la izquierda para borrarlo. Mantén pulsado para más opciones.")
@@ -213,13 +216,15 @@ struct DeseosView: View {
                             filaCumplido(d)
                         }
                     } label: {
-                        Label("Cumplidos (\(cumplidos.count))", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(.green)
+                        Label("Cumplidos · \(cumplidos.count)", systemImage: "checkmark.seal.fill")
+                            .font(.titular(.headline))
+                            .foregroundStyle(Tema.salvia)
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .fondoPapel()
         .scrollDismissesKeyboard(.interactively)
         .task(id: firmaUbicaciones) { await localizarDeseos() }
         .animation(.default, value: almacen.deseos.map { "\($0.id)\($0.cumplido)\(puntuacion($0.votos))" })
@@ -258,29 +263,31 @@ struct DeseosView: View {
 
         return Section {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
+                Antetitulo(texto: "Vuestra wishlist")
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(hechos)")
-                        .font(.largeTitle.bold().monospacedDigit())
+                        .font(.cifra(.largeTitle))
+                        .foregroundStyle(Tema.tinta)
                     Text("de \(total) deseos cumplidos")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                     Spacer()
                 }
-                ProgressView(value: Double(hechos), total: Double(max(total, 1)))
-                    .tint(.green)
+                BarraProgreso(valor: total > 0 ? Double(hechos) / Double(total) : 0, color: Tema.salvia, alto: 8)
                 if gustanALosDos > 0 {
                     Text("❤️ \(gustanALosDos) \(gustanALosDos == 1 ? "deseo os apetece" : "deseos os apetecen") a los dos")
                         .font(.caption.bold())
-                        .foregroundStyle(.pink)
+                        .foregroundStyle(Tema.coral)
                 }
+                // El botón principal de la pestaña, como el de la portada: cápsula coral.
                 Button {
                     sortear()
                 } label: {
                     Label(sorteando ? "Sorteando…" : "Sorpréndeme: ¿qué hacemos ahora?", systemImage: "dice.fill")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(EstiloBotonPrincipal())
                 .disabled(sorteando || almacen.deseos.allSatisfy { $0.cumplido })
+                .padding(.top, 4)
             }
             .padding(.vertical, 6)
         }
@@ -294,12 +301,13 @@ struct DeseosView: View {
                     Text(d.categoria.emoji)
                         .font(.system(size: 54))
                     Text(d.titulo)
-                        .font(.title3.bold())
+                        .font(.titular(.title2))
+                        .foregroundStyle(Tema.tinta)
                         .multilineTextAlignment(.center)
                     if !d.lugar.isEmpty {
                         Text("📍 \(d.lugar)")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
                     if !sorteando {
                         HStack {
@@ -321,14 +329,19 @@ struct DeseosView: View {
                             withAnimation { elegido = nil }
                         }
                         .font(.caption)
+                        // Sin esto, tocar en cualquier parte de la tarjeta la cerraba.
+                        .buttonStyle(.borderless)
+                        .tint(Tema.tintaSuave)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .scaleEffect(sorteando ? 0.95 : 1)
+                // Destacada, como el reto sorpresa del día.
+                .listRowBackground(Tema.coralSuave)
             }
         } header: {
-            Text(sorteando ? "🎲 Sorteando…" : "🎲 ¡Os toca!")
+            CabeceraSeccion(titulo: sorteando ? "🎲 Sorteando…" : "🎲 ¡Os toca!")
         }
     }
 
@@ -342,7 +355,11 @@ struct DeseosView: View {
                 } label: {
                     Text(categoriaNueva.emoji)
                         .font(.title2)
+                        .frame(width: 40, height: 40)
+                        .background(Tema.caja)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
+                .accessibilityLabel("Tipo: \(categoriaNueva.nombre)")
                 TextField("Nuevo deseo (ej: ver auroras boreales)", text: $textoNuevo)
                     .onSubmit { anadirRapido() }
                 Button {
@@ -387,11 +404,13 @@ struct DeseosView: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(activo ? Color.accentColor : Color(uiColor: .tertiarySystemFill))
-                .foregroundStyle(activo ? Color.white : Color.primary)
+                .background(activo ? Tema.coral : Tema.tarjeta)
+                .foregroundStyle(activo ? Color.white : Tema.tinta)
                 .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(activo ? Color.clear : Tema.linea, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(activo ? .isSelected : [])
     }
 
     // MARK: Filas
@@ -403,21 +422,22 @@ struct DeseosView: View {
             Text(d.categoria.emoji)
                 .font(.title2)
                 .frame(width: 40, height: 40)
-                .background(Color(uiColor: .tertiarySystemGroupedBackground))
+                .background(Tema.caja)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(d.titulo)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.titular(.headline))
+                    .foregroundStyle(Tema.tinta)
                 if !d.lugar.isEmpty {
                     Text("📍 \(d.lugar)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 if !d.notas.isEmpty {
                     Text(d.notas)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                         .lineLimit(2)
                 }
                 if let e = relacionada {
@@ -430,9 +450,9 @@ struct DeseosView: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
-                        .tint(.green)
+                        .tint(Tema.salvia)
                     } else {
-                        Chip(texto: "📅 Planeado: \(e.titulo)", color: .blue)
+                        Chip(texto: "📅 Planeado: \(e.titulo)", color: Tema.marino)
                     }
                 }
                 BotonesVoto(coleccion: .deseos, id: d.id, votos: d.votos)
@@ -449,7 +469,7 @@ struct DeseosView: View {
             } label: {
                 Label("Cumplido", systemImage: "checkmark.seal.fill")
             }
-            .tint(.green)
+            .tint(Tema.salvia)
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
@@ -481,19 +501,23 @@ struct DeseosView: View {
         HStack(spacing: 12) {
             Text(d.categoria.emoji)
                 .font(.title3)
+                .frame(width: 36, height: 36)
+                .background(Tema.caja)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.titulo)
                     .font(.subheadline)
                     .strikethrough()
+                    .foregroundStyle(Tema.tintaSuave)
                 if let fecha = d.cumplidoEn {
                     Text("Cumplido el \(fecha.formatted(date: .abbreviated, time: .omitted))")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
             Spacer()
             Image(systemName: "checkmark.seal.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(Tema.salvia)
         }
         .swipeActions(edge: .leading) {
             Button {
@@ -501,7 +525,7 @@ struct DeseosView: View {
             } label: {
                 Label("Pendiente", systemImage: "arrow.uturn.backward")
             }
-            .tint(.orange)
+            .tint(Tema.ambar)
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
@@ -618,6 +642,7 @@ struct FormularioDeseo: View {
                         .lineLimit(3...6)
                 }
             }
+            .fondoPapel()
             .navigationTitle(existente == nil ? "Nuevo deseo" : "Editar deseo")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear(perform: cargar)

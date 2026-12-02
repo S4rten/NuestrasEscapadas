@@ -196,7 +196,7 @@ struct ClaveMapasView: View {
                 if !mensaje.isEmpty {
                     Text(mensaje)
                         .font(.caption)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Tema.salvia)
                 }
 
                 if !almacen.claveMapas.isEmpty {
@@ -237,6 +237,7 @@ struct ClaveMapasView: View {
                 }
             }
         }
+        .fondoPapel()
         .navigationTitle("Mapa de Google")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -289,7 +290,7 @@ struct SeccionClaveMapas: View {
                     Label("Mapa de Google", systemImage: "map")
                     Spacer()
                     Text(almacen.claveMapas.isEmpty ? "Sin activar" : "Activado")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
         } footer: {

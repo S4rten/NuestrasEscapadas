@@ -15,12 +15,26 @@ struct RecuerdoSecciones: View {
 
         Section {
             if let media = v.media {
-                HStack {
-                    Text("Nota media del viaje")
-                        .font(.subheadline.weight(.medium))
+                // La nota en grande, como la crítica de una revista: «4,3» y sus estrellas.
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Antetitulo(texto: "Nota media del viaje")
+                        Text(String(format: "%.1f", media).replacingOccurrences(of: ".", with: ","))
+                            .font(.cifra(.largeTitle))
+                            .foregroundStyle(Tema.tinta)
+                    }
                     Spacer()
-                    InsigniaMedia(media: media, grande: true)
+                    HStack(spacing: 2) {
+                        ForEach(1...5, id: \.self) { i in
+                            let n = Double(i)
+                            Image(systemName: media >= n - 0.25 ? "star.fill" : (media >= n - 0.75 ? "star.leadinghalf.filled" : "star"))
+                        }
+                    }
+                    .font(.title3)
+                    .foregroundStyle(Tema.ambar)
+                    .accessibilityHidden(true)
                 }
+                .padding(.vertical, 4)
             }
             FilaEstrellas(titulo: "🏙️ Experiencia en la ciudad", puntuacion: v.experienciaCiudad) {
                 guardarNota("experienciaCiudad", $0)
@@ -38,7 +52,7 @@ struct RecuerdoSecciones: View {
                 guardarNota("momentosJuntos", $0)
             }
         } header: {
-            Text("¿Qué tal fue?")
+            CabeceraSeccion(titulo: "¿Qué tal fue?")
         } footer: {
             Text("Toca una estrella para puntuar; vuelve a tocar la misma para quitarla.")
         }

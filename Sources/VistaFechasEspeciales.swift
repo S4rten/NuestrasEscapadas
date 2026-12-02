@@ -31,6 +31,9 @@ struct FechasEspecialesView: View {
                     } label: {
                         Text(emoji)
                             .font(.title2)
+                            .frame(width: 40, height: 40)
+                            .background(Tema.caja)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     TextField("Ej: Nuestro aniversario", text: $titulo)
                 }
@@ -48,10 +51,10 @@ struct FechasEspecialesView: View {
                 Text("Para aniversarios y cumpleaños, pon la fecha original (ej: el día que empezasteis): la app calcula los años que cumplís.")
             }
 
-            Section("Vuestras fechas") {
+            Section {
                 if almacen.fechasEspeciales.isEmpty {
                     Text("Aún no hay ninguna.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 ForEach(almacen.fechasEspecialesOrdenadas) { f in
                     FilaFechaEspecial(fecha: f)
@@ -63,8 +66,11 @@ struct FechasEspecialesView: View {
                             }
                         }
                 }
+            } header: {
+                CabeceraSeccion(titulo: "Vuestras fechas")
             }
         }
+        .fondoPapel()
         .navigationTitle("Fechas especiales")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -90,18 +96,22 @@ struct FilaFechaEspecial: View {
         HStack(spacing: 12) {
             Text(fecha.emoji)
                 .font(.title2)
+                .frame(width: 40, height: 40)
+                .background(Tema.caja)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(fecha.titulo)
-                    .font(.subheadline.weight(.medium))
+                    .font(.titular(.headline))
+                    .foregroundStyle(Tema.tinta)
                 Text(subtitulo)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
             }
             Spacer()
             if let dias = fecha.diasHasta() {
-                Chip(texto: dias == 0 ? "¡Hoy!" : "En \(dias)d", color: dias <= 30 ? .pink : .secondary)
+                Chip(texto: dias == 0 ? "¡Hoy!" : "En \(dias)d", color: dias <= 30 ? Tema.coral : Tema.tintaSuave)
             } else {
-                Chip(texto: "Pasada", color: .secondary)
+                Chip(texto: "Pasada", color: Tema.tintaSuave)
             }
         }
     }
@@ -140,24 +150,28 @@ struct TarjetaFechaEspecial: View {
                     && e.fechaFin.inicioDelDia >= proxima.sumando(dias: -3)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     Text(f.emoji)
-                        .font(.system(size: 30))
+                        .font(.system(size: 28))
+                        .frame(width: 52, height: 52)
+                        .background(Tema.coralSuave, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
+                        Antetitulo(texto: "Fecha especial", color: Tema.coral)
                         Text(f.titulo)
-                            .font(.headline)
+                            .font(.titular(.headline))
+                            .foregroundStyle(Tema.tinta)
                         Text(textoCuando(f, dias: dias, proxima: proxima))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Tema.tintaSuave)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
 
                 if let plan = planCercano {
                     Label("Ya tenéis plan: \(plan.icono) \(plan.titulo)", systemImage: "checkmark.circle.fill")
                         .font(.caption.bold())
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Tema.salvia)
                 } else if dias > 0 {
                     Button {
                         alPlanear(proxima)
@@ -166,13 +180,12 @@ struct TarjetaFechaEspecial: View {
                             .font(.subheadline.bold())
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.pink)
+                    .tint(Tema.coral)
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.pink.opacity(0.10))
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .tarjetaRevista()
         }
     }
 

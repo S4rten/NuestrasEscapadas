@@ -180,7 +180,7 @@ struct NuevaEscapadaView: View {
                                     if !sugerencia.subtitle.isEmpty {
                                         Text(sugerencia.subtitle)
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Tema.tintaSuave)
                                     }
                                 }
                             }
@@ -190,7 +190,7 @@ struct NuevaEscapadaView: View {
                     if latitud != nil && longitud != nil {
                         Label("Ubicación confirmada · moneda \(divisa)", systemImage: "mappin.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Tema.salvia)
                     }
                 } header: {
                     Text("Destino")
@@ -206,7 +206,7 @@ struct NuevaEscapadaView: View {
                 } footer: {
                     if vueltaPorElegir {
                         Text("Ahora elige la vuelta: a partir del \(inicio.formatted(date: .long, time: .omitted)) (los días anteriores están bloqueados).")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tema.ambar)
                     }
                 }
 
@@ -216,7 +216,7 @@ struct NuevaEscapadaView: View {
                             TextField("Presupuesto total (opcional)", text: $presupuestoTexto)
                                 .keyboardType(.decimalPad)
                             Text("€")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     } else {
                         HStack {
@@ -225,7 +225,7 @@ struct NuevaEscapadaView: View {
                             Text((existente?.tienePresupuesto ?? false)
                                  ? (existente?.presupuesto ?? 0).formatoDivisa()
                                  : "Sin presupuesto")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Tema.tintaSuave)
                         }
                     }
                 } header: {
@@ -263,6 +263,7 @@ struct NuevaEscapadaView: View {
                     }
                 }
             }
+            .fondoPapel()
             .navigationTitle(existente == nil ? "Nueva escapada" : "Editar escapada")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { cargarSiHaceFalta() }

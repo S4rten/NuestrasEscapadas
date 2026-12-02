@@ -25,17 +25,11 @@ struct RetosSecciones: View {
         SeccionRetoDelDia(escapada: escapada)
 
         Section {
-            if !retos.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: Double(hechos), total: Double(retos.count))
-                        .tint(hechos == retos.count ? Color.green : Color.accentColor)
-                    Text(hechos == retos.count
-                         ? "¡Todos los retos conseguidos! 🏆"
-                         : "\(hechos) de \(retos.count) retos conseguidos")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
+            // Lo conseguido va en la cabecera («3/7» con su barra); aquí, solo la celebración.
+            if !retos.isEmpty && hechos == retos.count {
+                Label("¡Todos los retos conseguidos!", systemImage: "trophy.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Tema.salvia)
             }
 
             HStack(spacing: 10) {
@@ -65,14 +59,7 @@ struct RetosSecciones: View {
                 FilaReto(reto: reto, puedeFotografiar: escapada.haEmpezado, hoja: $hoja)
             }
         } header: {
-            HStack {
-                Text("Retos de fotos")
-                Spacer()
-                if !retos.isEmpty {
-                    Text("\(hechos)/\(retos.count)")
-                        .font(.caption.bold())
-                }
-            }
+            CabeceraConCuenta(titulo: "Retos de fotos", hechas: hechos, total: retos.count)
         } footer: {
             if escapada.haEmpezado {
                 Text("Toca la cámara para hacer la foto o la galería para elegir una. Toca un reto conseguido para ver su foto y desliza para borrarlo.")
@@ -129,25 +116,28 @@ struct FilaReto: View {
             if reto.completado {
                 MiniaturaReto(reto: reto, lado: 48)
             } else {
-                Image(systemName: "camera.circle")
-                    .font(.system(size: 34))
-                    .foregroundStyle(.secondary)
+                // Hueco de la foto, como un marco vacío.
+                Image(systemName: "camera")
+                    .font(.title3)
+                    .foregroundStyle(Tema.coral)
                     .frame(width: 48, height: 48)
+                    .background(Tema.caja, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(reto.texto)
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Tema.tinta)
                 Text(reto.completado
                      ? "✅ Conseguido por \(reto.completadoPorId == sesion.miId ? sesion.miNombre : almacen.nombre(de: reto.completadoPorId, miId: sesion.miId))"
                      : "Pendiente")
                     .font(.caption2)
-                    .foregroundStyle(reto.completado ? Color.green : Color.secondary)
+                    .foregroundStyle(reto.completado ? Tema.salvia : Tema.tintaSuave)
                 // Retos de atardecer o amanecer: a qué hora es (en la hora del destino).
                 if !reto.completado, let texto = textoLuz {
                     Text(texto)
                         .font(.caption2)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Tema.ambar)
                 }
             }
 
@@ -216,7 +206,7 @@ struct MiniaturaReto: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(uiColor: .tertiarySystemFill))
+                .fill(Tema.caja)
             // Miniatura del tamaño justo, preparada una vez (no la foto entera en cada redibujado).
             if let datos = almacen.fotosDescargadas[reto.claveFoto],
                let imagen = CacheImagenes.miniatura(datos, clave: "reto-\(reto.claveFoto)", ladoPixeles: lado * escala) {
@@ -260,6 +250,8 @@ struct VisorFotoReto: View {
                     ContentUnavailableView("Este reto ya no existe", systemImage: "camera")
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Tema.papel)
             .navigationTitle("Reto")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -303,12 +295,13 @@ struct VisorFotoReto: View {
 
             VStack(spacing: 4) {
                 Text(reto.texto)
-                    .font(.headline)
+                    .font(.titular(.title3))
+                    .foregroundStyle(Tema.tinta)
                     .multilineTextAlignment(.center)
                 if reto.completado {
                     Text(textoAutor(reto))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
             }
 

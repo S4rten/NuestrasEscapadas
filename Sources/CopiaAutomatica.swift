@@ -107,12 +107,12 @@ struct SeccionCopiaAutomatica: View {
                 if ultima > 0 {
                     Text("Última: \(Date(timeIntervalSince1970: ultima).formatted(date: .abbreviated, time: .shortened))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 if let mensaje = mensaje {
                     Text(mensaje)
                         .font(.caption)
-                        .foregroundStyle(mensaje.hasPrefix("✅") ? Color.green : Color.orange)
+                        .foregroundStyle(mensaje.hasPrefix("✅") ? Tema.salvia : Tema.ambar)
                 }
             }
         } header: {

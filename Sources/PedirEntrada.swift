@@ -63,16 +63,17 @@ struct TarjetaPedirEntrada: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Tema.ambar)
                 Text("Espacio cerrado a iPhones nuevos")
-                    .font(.subheadline.bold())
+                    .font(.titular(.headline))
+                    .foregroundStyle(Tema.tinta)
             }
 
             switch almacen.peticion {
             case .ninguna:
                 Text("Para la nube, este iPhone es nuevo (pasa al reinstalar la app de otra forma). Pide permiso y tu pareja te deja entrar desde su iPhone, sin abrir el espacio.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 botonPedir("Pedir permiso para entrar")
             case .enviando:
                 HStack(spacing: 8) {
@@ -88,7 +89,7 @@ struct TarjetaPedirEntrada: View {
                     .frame(maxWidth: .infinity)
                 Text("En su iPhone saldrá «Un iPhone quiere entrar» con este mismo número (tiene que abrir la app). Comprobad que coincide.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Tema.tintaSuave)
                 Button("Cancelar la petición", role: .destructive) {
                     almacen.cancelarPeticion(codigo: codigo)
                 }
@@ -114,7 +115,7 @@ struct TarjetaPedirEntrada: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.10))
+        .background(Tema.ambar.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
@@ -127,7 +128,8 @@ struct TarjetaPedirEntrada: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .tint(.orange)
+        // Coral, como los demás botones principales (con ámbar el texto blanco apenas se leería).
+        .tint(Tema.coral)
     }
 }
 
@@ -165,10 +167,11 @@ private struct TarjetaSolicitud: View {
                     .font(.title2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Un iPhone quiere entrar")
-                        .font(.subheadline.bold())
+                        .font(.titular(.headline))
+                        .foregroundStyle(Tema.tinta)
                     Text("«\(s.nombre.isEmpty ? "Sin nombre" : s.nombre)» · \(s.creadaEn.formatted(.relative(presentation: .named)))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Tema.tintaSuave)
                 }
                 Spacer(minLength: 0)
                 Text(s.numero)
@@ -176,7 +179,7 @@ private struct TarjetaSolicitud: View {
             }
             Text("Déjale entrar solo si en su iPhone sale el número \(s.numero). Si no sabéis quién es, rechazadlo.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
             HStack(spacing: 10) {
                 Button {
                     confirmando = true
@@ -185,7 +188,7 @@ private struct TarjetaSolicitud: View {
                         .font(.subheadline.bold())
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.green)
+                .tint(Tema.salvia)
                 Button(role: .destructive) {
                     almacen.rechazarSolicitud(s)
                 } label: {
@@ -197,7 +200,7 @@ private struct TarjetaSolicitud: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.green.opacity(0.10))
+        .background(Tema.salvia.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .modifier(ConfirmarSolicitud(solicitud: s, confirmando: $confirmando))
     }
@@ -225,7 +228,7 @@ private struct FilaSolicitud: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "iphone")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Tema.salvia)
                 Text("«\(s.nombre.isEmpty ? "Sin nombre" : s.nombre)» quiere entrar")
                     .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
@@ -234,11 +237,11 @@ private struct FilaSolicitud: View {
             }
             Text("Pedido \(s.creadaEn.formatted(.relative(presentation: .named))). Comprueba que en su iPhone sale el mismo número.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Tema.tintaSuave)
             HStack(spacing: 18) {
                 Button("Dejar entrar") { confirmando = true }
                     .font(.caption.bold())
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Tema.salvia)
                     .buttonStyle(.borderless)
                 Button("Rechazar", role: .destructive) { almacen.rechazarSolicitud(s) }
                     .font(.caption)
