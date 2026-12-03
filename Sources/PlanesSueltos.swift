@@ -1,5 +1,6 @@
 import SwiftUI
 import EventKit
+import CoreLocation
 
 // ============================================================================
 // PLANES DE UN DÍA (Próximas › + › Nuevo plan de un día)
@@ -18,11 +19,20 @@ struct PlanSuelto: Identifiable, Codable, Equatable {
     var conHora: Bool = false
     var lugar: String = ""
     var notas: String = ""
+    /// El sitio exacto, si se eligió de la lista al escribirlo (para el tiempo y «Cómo llegar»).
+    var latitud: Double? = nil
+    var longitud: Double? = nil
+    var direccion: String = ""
+    /// El «lugar» con el que se eligió ese sitio: si luego se cambia el texto (por ejemplo,
+    /// desde la web, que no tiene la lista), esas coordenadas ya no valen.
+    var lugarSituado: String = ""
     var creadoPorId: String = ""
     var creadoEn: Date = Date()
 
     enum CodingKeys: String, CodingKey {
-        case id, titulo, emoji, fecha, conHora, lugar, notas, creadoPorId, creadoEn
+        case id, titulo, emoji, fecha, conHora, lugar, notas
+        case latitud, longitud, direccion, lugarSituado
+        case creadoPorId, creadoEn
     }
 
     /// Emojis para elegir rápido.
@@ -43,6 +53,14 @@ struct PlanSuelto: Identifiable, Codable, Equatable {
             texto += " · " + fecha.formatted(Date.FormatStyle(locale: es).hour(.twoDigits(amPM: .omitted)).minute())
         }
         return texto
+    }
+
+    /// El sitio elegido de la lista, si sigue valiendo para el «lugar» de ahora.
+    var sitioElegido: LugarElegido? {
+        let texto = lugar.recortado
+        guard let lat = latitud, let lon = longitud,
+              !texto.isEmpty, lugarSituado.recortado == texto else { return nil }
+        return LugarElegido(nombre: texto, direccion: direccion, latitud: lat, longitud: lon)
     }
 
     /// Días que faltan (0 = hoy; nil si ya pasó).
@@ -84,6 +102,10 @@ extension PlanSuelto {
         conHora = c.valor(.conHora, false)
         lugar = c.valor(.lugar, "")
         notas = c.valor(.notas, "")
+        latitud = try? c.decodeIfPresent(Double.self, forKey: .latitud)
+        longitud = try? c.decodeIfPresent(Double.self, forKey: .longitud)
+        direccion = c.valor(.direccion, "")
+        lugarSituado = c.valor(.lugarSituado, "")
         creadoPorId = c.valor(.creadoPorId, "")
         creadoEn = c.valor(.creadoEn, Date())
     }
@@ -164,7 +186,11 @@ extension Calendario {
 
     /// Con hora: evento de 2 h con aviso 1 h antes. Sin hora: todo el día.
     static func evento(de plan: PlanSuelto) -> EventoCalendario {
-        let lugar = plan.lugar.recortado
+        var lugar = plan.lugar.recortado
+        // Con el sitio elegido de la lista va también su dirección (así el calendario lo sitúa).
+        if let sitio = plan.sitioElegido, !sitio.direccion.recortado.isEmpty {
+            lugar += ", " + sitio.direccion.recortado
+        }
         let notas = plan.notas.recortado
         if plan.conHora {
             return EventoCalendario(titulo: "\(plan.emoji) \(plan.titulo)",
@@ -207,6 +233,39 @@ extension Calendario {
         for plan in planes where !plan.yaPasado && desactualizado(plan) {
             _ = try? await anadir(plan)
         }
+    }
+
+    /// Se borra el plan pero su evento se queda en el calendario (lo habéis elegido así):
+    /// se deja de apuntar para que luego no se quite por su cuenta.
+    static func olvidar(plan id: String) {
+        olvidar(clave: clavePlan(id))
+    }
+
+    /// Si el otro borra un plan que tú tenías en el calendario, tu evento se quita también.
+    /// Solo con acceso completo (nunca pregunta nada) y solo de hoy en adelante: lo que ya
+    /// pasó se queda en el calendario. Hay que llamarla con los planes ya confirmados por la nube.
+    static func quitarPlanesBorrados(_ planes: [PlanSuelto], hoy: Date = Date()) async {
+        guard accesoCompleto else { return }
+        let claves = Array(UserDefaults.standard.dictionaryRepresentation().keys)
+        for id in idsBorrados(claves: claves, planes: planes) {
+            guard let r = registro(clavePlan(id)), r.hasta >= hoy.inicioDelDia else { continue }
+            _ = try? await quitar(clave: clavePlan(id))
+        }
+    }
+
+    /// Los planes apuntados en este iPhone (clave «planes_calendario_<id>_registro», la de
+    /// `clavePlan` + el registro de Calendario.swift) que ya no están entre los planes.
+    nonisolated static func idsBorrados(claves: [String], planes: [PlanSuelto]) -> [String] {
+        let prefijo = "planes_calendario_"
+        let sufijo = "_registro"
+        let vivos = Set(planes.map(\.id))
+        let ids: [String] = claves.compactMap { clave -> String? in
+            guard clave.hasPrefix(prefijo), clave.hasSuffix(sufijo),
+                  clave.count > prefijo.count + sufijo.count else { return nil }
+            let id = String(clave.dropFirst(prefijo.count).dropLast(sufijo.count))
+            return vivos.contains(id) ? nil : id
+        }
+        return ids.sorted()
     }
 }
 
@@ -411,6 +470,10 @@ struct FormularioPlanSuelto: View {
     @State private var conHora: Bool
     @State private var hora: Date
     @State private var lugar: String
+    /// El sitio elegido de la lista (con su punto exacto), si se ha elegido.
+    @State private var lugarElegido: LugarElegido?
+    /// Dónde se buscan primero los sitios (donde estáis o el último plan con sitio).
+    @State private var cercaDe: CLLocationCoordinate2D? = nil
     @State private var notas: String
     @State private var confirmarBorrado = false
     @State private var anadiendo = false
@@ -430,6 +493,7 @@ struct FormularioPlanSuelto: View {
             : p.fecha
         _hora = State(initialValue: horaInicial)
         _lugar = State(initialValue: p.lugar)
+        _lugarElegido = State(initialValue: p.sitioElegido)
         _notas = State(initialValue: p.notas)
     }
 
@@ -560,15 +624,30 @@ struct FormularioPlanSuelto: View {
     }
 
     private var seccionDonde: some View {
-                Section("Dónde") {
-                    TextField("Sitio (opcional)", text: $lugar)
-                    if !lugar.recortado.isEmpty, let url = urlMapa(consulta: lugar) {
-                        Link(destination: url) {
-                            Label("Ver en Mapas", systemImage: "map")
-                        }
-                        .tint(Tema.coral)
-                    }
+        Section {
+            // Al escribir salen sitios del mapa (primero los de cerca): eligiendo uno se guarda
+            // su punto exacto, para el tiempo del día, el calendario y «Cómo llegar».
+            CampoUbicacionPlan(texto: $lugar, elegida: $lugarElegido, cerca: cercaDe,
+                               marcador: "Sitio (opcional): busca el teatro, el cine…")
+            if !lugar.recortado.isEmpty, let url = urlMapa(consulta: consultaMapa) {
+                Link(destination: url) {
+                    Label("Ver en \(AppMapas.preferida.nombre)", systemImage: "map")
                 }
+                .tint(Tema.coral)
+            }
+        } header: {
+            Text("Dónde")
+        }
+        .onAppear {
+            if cercaDe == nil { cercaDe = almacen.cercaniaPlanes() }
+        }
+    }
+
+    /// Lo que se busca en el mapa: el sitio y, si se eligió de la lista, su dirección.
+    private var consultaMapa: String {
+        let texto = lugar.recortado
+        guard let sitio = lugarElegido, !sitio.direccion.recortado.isEmpty else { return texto }
+        return "\(texto), \(sitio.direccion.recortado)"
     }
 
     private var seccionCalendario: some View {
@@ -602,6 +681,18 @@ struct FormularioPlanSuelto: View {
         p.conHora = conHora
         p.fecha = PlanSuelto.unir(dia: dia, hora: conHora ? hora : nil)
         p.lugar = lugar.recortado
+        // El punto exacto solo si se ha elegido de la lista (y vale para este mismo texto).
+        if let sitio = lugarElegido, !p.lugar.isEmpty {
+            p.latitud = sitio.latitud
+            p.longitud = sitio.longitud
+            p.direccion = sitio.direccion
+            p.lugarSituado = p.lugar
+        } else {
+            p.latitud = nil
+            p.longitud = nil
+            p.direccion = ""
+            p.lugarSituado = ""
+        }
         p.notas = notas.recortado
         if existente == nil {
             p.creadoPorId = sesion.miId
@@ -633,6 +724,8 @@ struct FormularioPlanSuelto: View {
     private func borrar(_ plan: PlanSuelto, quitarDelCalendario: Bool) async {
         almacen.borrar(id: plan.id, de: .planes)
         guard quitarDelCalendario else {
+            // Si estaba en el calendario, ahí se queda (y ya no se quita solo más tarde).
+            Calendario.olvidar(plan: plan.id)
             dismiss()
             return
         }

@@ -156,6 +156,11 @@ enum Calendario {
         return n
     }
 
+    /// Deja de apuntar lo que se añadió con esta clave; los eventos se quedan en el calendario.
+    static func olvidar(clave: String) {
+        apuntar(nil, clave: clave)
+    }
+
     /// Borra los eventos apuntados (sin confirmar el cambio: lo hace quien llama).
     /// Si no hay identificadores apuntados, los busca por título en sus fechas.
     private static func quitarEventos(_ registro: RegistroCalendario, en store: EKEventStore) throws -> Int {

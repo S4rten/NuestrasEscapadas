@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import FirebaseCore
 import FirebaseFirestore
 
@@ -49,7 +50,15 @@ struct RaizView: View {
     @ObservedObject private var enlaces = EnlaceCompartido.compartido
     /// Para abrir el anuario al tocar su aviso del 31 de diciembre.
     @ObservedObject private var avisos = Avisos.compartido
+    /// Al volver a la app se mira si ya es otro día.
+    @Environment(\.scenePhase) private var fase
     let firebaseListo: Bool
+
+    /// Cambia cuando la nube confirma los datos o cambian los planes de un día.
+    private var revisionPlanesCalendario: String {
+        let ids: [String] = almacen.planes.map(\.id).sorted()
+        return "\(almacen.nubeConfirmada)|" + ids.joined(separator: ",")
+    }
 
     var body: some View {
         Group {
@@ -72,6 +81,14 @@ struct RaizView: View {
                         await Avisos.compartido.reprogramar(almacen: almacen, miId: sesion.miId)
                         // Si el otro ha cambiado un plan que tenías en el calendario, se actualiza.
                         await Calendario.sincronizar(almacen.planes)
+                    }
+                    // Si el otro ha borrado un plan que tenías en el calendario, tu evento también
+                    // se va. Solo con los datos ya confirmados por la nube (PlanesSueltos.swift).
+                    .task(id: revisionPlanesCalendario) {
+                        guard almacen.nubeConfirmada else { return }
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        if Task.isCancelled || !almacen.nubeConfirmada { return }
+                        await Calendario.quitarPlanesBorrados(almacen.planes)
                     }
                     // Copia automática semanal (CopiaAutomatica.swift), cuando ya han llegado los datos.
                     .task(id: almacen.escapadasCargadas) {
@@ -107,6 +124,14 @@ struct RaizView: View {
         .onAppear {
             // Que los avisos también se vean con la app abierta.
             Avisos.compartido.configurar()
+        }
+        // Un día nuevo (al volver a la app otro día, a medianoche con la app abierta o al
+        // cambiar de zona horaria): Próximas, el Plan y los avisos se ponen al día.
+        .onChange(of: fase) { _, nueva in
+            if nueva == .active { almacen.comprobarDia() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            almacen.comprobarDia()
         }
     }
 }

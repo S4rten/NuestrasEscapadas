@@ -52,10 +52,21 @@ func urlDesdeTexto(_ texto: String) -> URL? {
     return url
 }
 
-func urlMapa(consulta: String) -> URL? {
-    var comps = URLComponents(string: "https://maps.apple.com/")
-    comps?.queryItems = [URLQueryItem(name: "q", value: consulta)]
-    return comps?.url
+/// Busca un sitio en la app de mapas elegida en Ajustes (Google Maps si no se ha cambiado).
+func urlMapa(consulta: String, en app: AppMapas = AppMapas.preferida) -> URL? {
+    switch app {
+    case .google:
+        var comps = URLComponents(string: "https://www.google.com/maps/search/")
+        comps?.queryItems = [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "query", value: consulta)
+        ]
+        return comps?.url
+    case .apple:
+        var comps = URLComponents(string: "https://maps.apple.com/")
+        comps?.queryItems = [URLQueryItem(name: "q", value: consulta)]
+        return comps?.url
+    }
 }
 
 // ============================================================================
@@ -1145,7 +1156,7 @@ struct EventoLinea: Identifiable {
     let actividadId: String?     // si no es nil, es una actividad editable
     let completada: Bool
     let enlace: URL?
-    var ruta: URL? = nil         // "Cómo llegar" en Apple Maps
+    var ruta: URL? = nil         // "Cómo llegar" en la app de mapas elegida (Google Maps por defecto)
     var todoElDia: Bool = false  // plan que ocupa el día entero
     var lugar: LugarMapa? = nil  // para elegir Apple Maps o Google Maps
 }

@@ -62,6 +62,15 @@ final class Almacen {
     private(set) var coches: [CocheAlquiler] = []
     /// Planes de un día (teatro, cine…), sin escapada (PlanesSueltos.swift).
     private(set) var planes: [PlanSuelto] = []
+    /// Hoy (al principio del día). Cambia al pasar la medianoche o al volver a la app otro
+    /// día (RaizView): así Próximas, el Plan y los avisos se ponen al día solos.
+    private(set) var dia: Date = Date().inicioDelDia
+
+    /// Si ya es otro día, lo apunta (y todo lo que depende de `dia` se vuelve a calcular).
+    func comprobarDia(_ ahora: Date = Date()) {
+        let nuevo = ahora.inicioDelDia
+        if nuevo != dia { dia = nuevo }
+    }
     /// Imágenes de billetes ya descargadas, por ID. Solo se bajan cuando se ven.
     private(set) var billetesDescargados: [String: Data] = [:]
     /// true si el espacio no admite iPhones nuevos (se cambia en Ajustes).
@@ -897,35 +906,52 @@ final class Almacen {
         }
     }
 
-    /// Borra la escapada y todo lo que cuelga de ella en una sola operación.
+    /// Borra la escapada y todo lo que cuelga de ella. Va en tandas de 400 como mucho
+    /// (Firestore no admite más de 500 cambios en una sola operación) y la escapada va en
+    /// la última: si algo fallara a medias, la escapada sigue ahí y se puede volver a borrar.
     func borrarEscapada(_ escapada: Escapada) {
         guard !codigo.isEmpty else { return }
-        let lote = Firestore.firestore().batch()
-        for v in vuelos where v.escapadaId == escapada.id { lote.deleteDocument(referencia(.vuelos, v.id)) }
-        for t in trenes where t.escapadaId == escapada.id { lote.deleteDocument(referencia(.trenes, t.id)) }
-        for a in alojamientos where a.escapadaId == escapada.id { lote.deleteDocument(referencia(.alojamientos, a.id)) }
-        for g in gastos where g.escapadaId == escapada.id { lote.deleteDocument(referencia(.gastos, g.id)) }
-        for c in checklist where c.escapadaId == escapada.id { lote.deleteDocument(referencia(.checklist, c.id)) }
-        for a in actividades where a.escapadaId == escapada.id { lote.deleteDocument(referencia(.actividades, a.id)) }
-        for i in ideas where i.escapadaId == escapada.id { lote.deleteDocument(referencia(.ideas, i.id)) }
-        for r in retos where r.escapadaId == escapada.id {
-            lote.deleteDocument(referencia(.retos, r.id))
-            lote.deleteDocument(referencia(.fotos, r.id))
+        let id = escapada.id
+        var refs: [DocumentReference] = []
+        for v in vuelos where v.escapadaId == id { refs.append(referencia(.vuelos, v.id)) }
+        for t in trenes where t.escapadaId == id { refs.append(referencia(.trenes, t.id)) }
+        for a in alojamientos where a.escapadaId == id { refs.append(referencia(.alojamientos, a.id)) }
+        for g in gastos where g.escapadaId == id { refs.append(referencia(.gastos, g.id)) }
+        for c in checklist where c.escapadaId == id { refs.append(referencia(.checklist, c.id)) }
+        for a in actividades where a.escapadaId == id { refs.append(referencia(.actividades, a.id)) }
+        for i in ideas where i.escapadaId == id { refs.append(referencia(.ideas, i.id)) }
+        for r in retos where r.escapadaId == id {
+            refs.append(referencia(.retos, r.id))
+            refs.append(referencia(.fotos, r.id))
         }
-        for p in pagos where p.escapadaId == escapada.id { lote.deleteDocument(referencia(.pagos, p.id)) }
-        for b in billetes where b.escapadaId == escapada.id {
-            lote.deleteDocument(referencia(.billetes, b.id))
-            lote.deleteDocument(referencia(.billetesDatos, b.id))
+        for p in pagos where p.escapadaId == id { refs.append(referencia(.pagos, p.id)) }
+        for b in billetes where b.escapadaId == id {
+            refs.append(referencia(.billetes, b.id))
+            refs.append(referencia(.billetesDatos, b.id))
         }
-        for o in opciones where o.escapadaId == escapada.id { lote.deleteDocument(referencia(.opciones, o.id)) }
-        for en in entradas where en.escapadaId == escapada.id { lote.deleteDocument(referencia(.entradas, en.id)) }
-        for r in regalos where r.escapadaId == escapada.id { lote.deleteDocument(referencia(.regalos, r.id)) }
-        for c in coches where c.escapadaId == escapada.id { lote.deleteDocument(referencia(.coches, c.id)) }
-        lote.deleteDocument(referencia(.escapadas, escapada.id))
-        lote.commit { [weak self] error in
-            if let error = error {
-                Task { @MainActor in self?.registrarFallo(error, "borrar la escapada") }
+        for o in opciones where o.escapadaId == id { refs.append(referencia(.opciones, o.id)) }
+        for en in entradas where en.escapadaId == id { refs.append(referencia(.entradas, en.id)) }
+        for r in regalos where r.escapadaId == id { refs.append(referencia(.regalos, r.id)) }
+        for c in coches where c.escapadaId == id { refs.append(referencia(.coches, c.id)) }
+        refs.append(referencia(.escapadas, id))
+
+        // Todas las tandas se mandan ya (sin conexión también se ven borradas al momento).
+        for tanda in Almacen.tandas(refs, de: 400) {
+            let lote = Firestore.firestore().batch()
+            for ref in tanda { lote.deleteDocument(ref) }
+            lote.commit { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "borrar la escapada") }
+                }
             }
+        }
+    }
+
+    /// Parte una lista en trozos de `tamano` como mucho, sin cambiar el orden.
+    nonisolated static func tandas<T>(_ lista: [T], de tamano: Int) -> [[T]] {
+        guard tamano > 0, !lista.isEmpty else { return lista.isEmpty ? [] : [lista] }
+        return stride(from: 0, to: lista.count, by: tamano).map { inicio in
+            Array(lista[inicio..<min(inicio + tamano, lista.count)])
         }
     }
 

@@ -440,8 +440,8 @@ extension Almacen {
             h.combine(p.titulo); h.combine(p.emoji); h.combine(p.lugar); h.combine(p.notas)
         }
         h.combine(checklist.filter { !$0.completado }.count)
-        // Al cambiar de año se programa el anuario del año nuevo.
-        h.combine(Calendar.current.component(.year, from: Date()))
+        // Cada día nuevo se reprograman (y, al cambiar de año, entra el anuario del año nuevo).
+        h.combine(dia)
         for r in regalos { h.combine("r"); h.combine(r.id); h.combine(r.comprado); h.combine(r.paraQuien) }
         for c in coches {
             h.combine("c"); h.combine(c.id); h.combine(c.recogida); h.combine(c.devolucion)

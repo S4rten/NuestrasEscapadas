@@ -6,10 +6,47 @@ import CoreLocation
 // UBICACIÓN DE LOS PLANES Y MAPAS
 //  · LugarMapa: "Cómo llegar" en Apple Maps o en Google Maps (con la posición
 //    exacta si se conoce; si no, con el nombre).
+//  · AppMapas: qué app de mapas se abre al tocar (Ajustes › Mapas). Por
+//    defecto, Google Maps; manteniendo pulsado «Cómo llegar» se elige la otra.
 //  · CampoUbicacionPlan: al añadir o editar un plan, se escribe la ubicación,
-//    la app propone sitios del mapa (cerca del destino) y se ve el punto en un
-//    mapa pequeño; tocando el mapa se afina el punto exacto.
+//    la app propone sitios del mapa (cerca del destino o, en los planes de un
+//    día, de donde estáis) y se ve el punto en un mapa pequeño; tocando el mapa
+//    se afina el punto exacto.
 // ============================================================================
+
+/// La app de mapas que se abre en «Cómo llegar», «Ir» y «Ver en el mapa».
+/// Se guarda en cada iPhone (cada uno elige la suya); si no se toca, Google Maps.
+enum AppMapas: String, CaseIterable, Identifiable {
+    case google
+    case apple
+
+    static let clave = "mapas_preferidos"
+
+    var id: String { rawValue }
+
+    var nombre: String {
+        switch self {
+        case .google: return "Google Maps"
+        case .apple: return "Apple Maps"
+        }
+    }
+
+    var icono: String {
+        switch self {
+        case .google: return "globe"
+        case .apple: return "map"
+        }
+    }
+
+    static var preferida: AppMapas {
+        AppMapas(rawValue: UserDefaults.standard.string(forKey: clave) ?? "") ?? .google
+    }
+
+    /// La elegida primero y luego la otra (para el menú de «Cómo llegar»).
+    static func enOrden(preferida: AppMapas) -> [AppMapas] {
+        [preferida] + allCases.filter { $0 != preferida }
+    }
+}
 
 struct LugarMapa: Hashable {
     var nombre: String                      // texto para buscar ("Museo del Prado, Madrid")
@@ -36,6 +73,16 @@ struct LugarMapa: Hashable {
             URLQueryItem(name: "destination", value: coordenadas ?? nombre)
         ]
         return c?.url
+    }
+
+    /// Ruta en la app de mapas elegida en Ajustes (Google Maps si no se ha cambiado).
+    var urlPreferida: URL? { url(en: AppMapas.preferida) }
+
+    func url(en app: AppMapas) -> URL? {
+        switch app {
+        case .google: return urlGoogleMaps
+        case .apple: return urlAppleMaps
+        }
     }
 
     /// Ruta de varios puntos en orden (el mapa del día) en Google Maps, andando.
@@ -66,35 +113,60 @@ struct LugarMapa: Hashable {
     }
 }
 
-/// Botón "Cómo llegar" que deja elegir Apple Maps o Google Maps.
+/// Botón "Cómo llegar": al tocarlo se abre la app de mapas elegida en Ajustes (Google Maps
+/// si no se ha cambiado); manteniéndolo pulsado se puede elegir la otra.
 struct BotonComoLlegar: View {
     let lugar: LugarMapa
     var titulo: String = "Cómo llegar"
     @Environment(\.openURL) private var abrirURL
+    @AppStorage(AppMapas.clave) private var preferida: AppMapas = .google
 
     var body: some View {
         Menu {
-            if let url = lugar.urlAppleMaps {
+            ForEach(AppMapas.enOrden(preferida: preferida)) { app in
                 Button {
-                    abrirURL(url)
+                    abrir(en: app)
                 } label: {
-                    Label("Apple Maps", systemImage: "map")
-                }
-            }
-            if let url = lugar.urlGoogleMaps {
-                Button {
-                    abrirURL(url)
-                } label: {
-                    Label("Google Maps", systemImage: "globe")
+                    Label(app.nombre, systemImage: app.icono)
                 }
             }
         } label: {
             Label(titulo, systemImage: "map.fill")
                 .font(.caption.bold())
+        } primaryAction: {
+            abrir(en: preferida)
         }
         .menuStyle(.button)
         .buttonStyle(.bordered)
         .controlSize(.small)
+        .accessibilityHint("Se abre en \(preferida.nombre). Mantén pulsado para elegir otra app de mapas.")
+    }
+
+    private func abrir(en app: AppMapas) {
+        if let url = lugar.url(en: app) {
+            abrirURL(url)
+        }
+    }
+}
+
+/// Ajustes › Mapas: qué app se abre al tocar «Cómo llegar» o «Ir».
+struct SeccionMapasPreferidos: View {
+    @AppStorage(AppMapas.clave) private var preferida: AppMapas = .google
+
+    var body: some View {
+        Section {
+            Picker(selection: $preferida) {
+                ForEach(AppMapas.allCases) { app in
+                    Text(app.nombre).tag(app)
+                }
+            } label: {
+                Label("Abrir los sitios en", systemImage: "map")
+            }
+        } header: {
+            Text("Mapas")
+        } footer: {
+            Text("Es la app que se abre al tocar «Cómo llegar» o «Ir»; manteniendo pulsado el botón podéis elegir la otra. Google Maps se abre en su app si la tenéis instalada y, si no, en Safari. Cada iPhone guarda la suya.")
+        }
     }
 }
 
@@ -168,20 +240,26 @@ final class BuscadorLugares: NSObject, ObservableObject, MKLocalSearchCompleterD
 struct CampoUbicacionPlan: View {
     @Binding var texto: String
     @Binding var elegida: LugarElegido?
-    let escapada: Escapada
+    /// El viaje: primero salen los sitios cerca de su destino.
+    var escapada: Escapada? = nil
     /// Se llama al elegir un sitio (por ejemplo, para poner el nombre del plan si está vacío).
     var alElegir: ((LugarElegido) -> Void)? = nil
+    /// Sin viaje (planes de un día): primero salen los sitios cerca de este punto.
+    var cerca: CLLocationCoordinate2D? = nil
+    var marcador: String = "Ubicación exacta (opcional): busca el sitio"
 
     @StateObject private var buscador = BuscadorLugares()
     @State private var mostrarSugerencias = false
     @State private var resolviendo = false
 
     var body: some View {
-        TextField("Ubicación exacta (opcional): busca el sitio", text: $texto)
+        TextField(marcador, text: $texto)
             .textInputAutocapitalization(.words)
             .autocorrectionDisabled()
             .onAppear {
-                buscador.acotar(lat: escapada.latitud, lon: escapada.longitud)
+                if let escapada {
+                    buscador.acotar(lat: escapada.latitud, lon: escapada.longitud)
+                }
             }
             .onChange(of: texto) { _, nuevo in
                 if let e = elegida, nuevo == e.nombre {
@@ -190,6 +268,9 @@ struct CampoUbicacionPlan: View {
                 }
                 if elegida != nil { elegida = nil }     // ha escrito otra cosa: hay que elegir otra vez
                 mostrarSugerencias = !nuevo.recortado.isEmpty
+                if escapada == nil, let c = cerca {
+                    buscador.acotar(lat: c.latitude, lon: c.longitude)
+                }
                 buscador.buscar(nuevo)
             }
 

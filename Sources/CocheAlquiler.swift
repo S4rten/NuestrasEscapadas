@@ -193,7 +193,7 @@ extension Almacen {
                     actividadId: nil,
                     completada: false,
                     enlace: urlDesdeTexto(c.urlReserva),
-                    ruta: lugar?.urlAppleMaps,
+                    ruta: lugar?.urlPreferida,
                     lugar: lugar
                 ))
             }
@@ -210,7 +210,7 @@ extension Almacen {
                     actividadId: nil,
                     completada: false,
                     enlace: urlDesdeTexto(c.urlReserva),
-                    ruta: lugar?.urlAppleMaps,
+                    ruta: lugar?.urlPreferida,
                     lugar: lugar
                 ))
             }

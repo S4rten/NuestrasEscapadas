@@ -117,35 +117,74 @@ enum FotosPlan {
     }
 }
 
-/// Descarga las fotos de los planes una vez y las guarda en memoria.
+/// Descarga las fotos de los planes una sola vez: ya reducidas, se guardan en la caché
+/// del iPhone (como las portadas de los destinos, PortadasDestino.swift), así se ven sin
+/// conexión y no se vuelven a bajar en cada apertura. En memoria se quedan las últimas.
 @MainActor
 final class CargadorFotosPlan {
     static let compartido = CargadorFotosPlan()
 
-    private let memoria = NSCache<NSString, UIImage>()
+    private let memoria: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 40 * 1024 * 1024
+        return cache
+    }()
     private var fallidas: Set<URL> = []
 
     func guardada(_ url: URL) -> UIImage? {
         memoria.object(forKey: url.absoluteString as NSString)
     }
 
+    /// Clave de la foto en la caché del iPhone (no se mezcla con las de los destinos).
+    nonisolated static func claveArchivo(_ url: URL) -> String {
+        "plan|" + url.absoluteString
+    }
+
     func imagen(_ url: URL) async -> UIImage? {
         if let ya = guardada(url) { return ya }
         if fallidas.contains(url) { return nil }
+        let clave = Self.claveArchivo(url)
+
+        // 1) Ya descargada otra vez (también sin conexión).
+        if let lista = await Self.preparar(guardadaEn: clave) {
+            poner(lista, url: url)
+            return lista
+        }
+
+        // 2) De Commons: se reduce y se guarda en el iPhone.
         var peticion = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
         peticion.setValue("NuestrasEscapadas/1.0 (app privada para iOS)", forHTTPHeaderField: "User-Agent")
         do {
             let (datos, respuesta) = try await URLSession.shared.data(for: peticion)
             guard (respuesta as? HTTPURLResponse)?.statusCode == 200,
-                  let imagen = UIImage(data: datos) else {
-                fallidas.insert(url)
+                  let reducida = await ArchivoPortadas.reducir(datos),
+                  let lista = await Self.preparar(reducida) else {
+                if !Task.isCancelled { fallidas.insert(url) }
                 return nil
             }
-            memoria.setObject(imagen, forKey: url.absoluteString as NSString)
-            return imagen
+            ArchivoPortadas.guardar(reducida, clave: clave)
+            poner(lista, url: url)
+            return lista
         } catch {
             return nil      // sin conexión: se vuelve a intentar la próxima vez
         }
+    }
+
+    private func poner(_ imagen: UIImage, url: URL) {
+        let coste = imagen.cgImage.map { $0.bytesPerRow * $0.height } ?? 1_000_000
+        memoria.setObject(imagen, forKey: url.absoluteString as NSString, cost: coste)
+    }
+
+    /// Lee la foto guardada en el iPhone y la deja lista para dibujar, fuera del hilo principal.
+    private nonisolated static func preparar(guardadaEn clave: String) async -> UIImage? {
+        guard let datos = ArchivoPortadas.leer(clave: clave) else { return nil }
+        return await preparar(datos)
+    }
+
+    /// Descodifica la foto fuera del hilo principal (así el desplazamiento no da tirones).
+    private nonisolated static func preparar(_ datos: Data) async -> UIImage? {
+        guard let imagen = UIImage(data: datos) else { return nil }
+        return await imagen.byPreparingForDisplay() ?? imagen
     }
 }
 

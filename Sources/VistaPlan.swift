@@ -101,6 +101,13 @@ struct PlanSecciones: View {
         } header: {
             cabeceraDia
         }
+        // Un día nuevo durante el viaje (medianoche o volver a la app otro día): si estabais
+        // viendo el día de «hoy», el Plan pasa al día nuevo.
+        .onChange(of: almacen.dia) { anterior, nuevo in
+            if let hoy = escapada.diaDelViaje(para: nuevo), escapada.diaDelViaje(para: anterior) == diaActivo {
+                dia = hoy
+            }
+        }
 
         if anadiendo {
             seccionAnadir

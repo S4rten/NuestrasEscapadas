@@ -266,6 +266,9 @@ struct ProximasView: View {
                 }
             }
             .padding()
+            // Un día nuevo: todo se vuelve a calcular, también «Mañana», «En 3 días», la
+            // tarjeta de «Hoy» y lo que ya pasó.
+            .id(almacen.dia)
         }
         .background(Tema.papel)
         .navigationDestination(for: String.self) { id in

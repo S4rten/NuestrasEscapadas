@@ -8,13 +8,12 @@ import SwiftUI
 //  · BotonesVoto               -> 👍 / 👎 de cada uno en las ideas
 // ============================================================================
 
-/// Abre Apple Maps con la ruta desde donde estés hasta `destino`.
+/// Ruta desde donde estés hasta `destino`, en la app de mapas elegida en Ajustes
+/// (Google Maps si no se ha cambiado).
 func urlRuta(destino: String) -> URL? {
     let limpio = destino.recortado
     guard !limpio.isEmpty else { return nil }
-    var comps = URLComponents(string: "https://maps.apple.com/")
-    comps?.queryItems = [URLQueryItem(name: "daddr", value: limpio)]
-    return comps?.url
+    return LugarMapa(nombre: limpio).urlPreferida
 }
 
 extension Escapada {
@@ -139,7 +138,7 @@ extension Almacen {
                 actividadId: actividad.id,
                 completada: actividad.completada,
                 enlace: urlDesdeTexto(actividad.urlSitio),
-                ruta: lugar.urlAppleMaps,
+                ruta: lugar.urlPreferida,
                 todoElDia: actividad.todoElDia,
                 lugar: lugar
             ))
@@ -164,7 +163,7 @@ extension Almacen {
                 actividadId: nil,
                 completada: false,
                 enlace: urlDesdeTexto(en.urlReserva),
-                ruta: lugarEntrada?.urlAppleMaps,
+                ruta: lugarEntrada?.urlPreferida,
                 lugar: lugarEntrada
             ))
         }

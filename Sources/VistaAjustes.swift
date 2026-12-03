@@ -181,6 +181,9 @@ struct AjustesView: View {
 
                 SeccionClaveVuelos()
 
+                // Qué app se abre en «Cómo llegar» e «Ir»: Google Maps o Apple Maps (UbicacionPlanes.swift).
+                SeccionMapasPreferidos()
+
                 // Mapa del día del Plan con Google Maps (MapaGoogle.swift).
                 SeccionClaveMapas()
 

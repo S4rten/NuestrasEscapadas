@@ -1,11 +1,14 @@
 import SwiftUI
 import MapKit
+import CoreLocation
 
 // ============================================================================
 // EL TIEMPO DEL DÍA DEL PLAN (en la tarjeta grande de Próximas)
 // Si el plan tiene sitio y falta una semana o menos, sale la previsión de ese
-// día. El sitio se sitúa una vez con Apple Maps (se guarda en este iPhone) y el
-// tiempo viene de Open-Meteo (Tiempo.swift), gratis y sin clave.
+// día. Si el sitio se eligió de la lista al crear el plan, se usa su punto
+// exacto; si no, se sitúa una vez con Apple Maps, primero cerca de donde estáis
+// (se guarda en este iPhone). El tiempo viene de Open-Meteo (Tiempo.swift),
+// gratis y sin clave.
 // ============================================================================
 
 enum TiempoPlan {
@@ -19,8 +22,19 @@ enum TiempoPlan {
         return dias >= 0 && dias <= diasMaximos
     }
 
+    /// v2: desde que se busca primero cerca de donde estáis (lo buscado antes se vuelve a buscar).
     static func claveSitio(_ lugar: String) -> String {
-        "plan_sitio_" + lugar.recortado.lowercased()
+        "plan_sitio2_" + lugar.recortado.lowercased()
+    }
+}
+
+extension Almacen {
+    /// Dónde buscar primero el sitio de un plan de un día: donde estáis (si la app ya tiene
+    /// permiso de ubicación; aquí nunca lo pide) o, si no, el último plan con sitio elegido.
+    func cercaniaPlanes() -> CLLocationCoordinate2D? {
+        if let aqui = CLLocationManager().location?.coordinate { return aqui }
+        let conSitio = planes.filter { $0.sitioElegido != nil }.sorted { $0.creadoEn > $1.creadoEn }
+        return conSitio.first?.sitioElegido?.coordenada
     }
 }
 
@@ -28,6 +42,16 @@ enum TiempoPlan {
 @MainActor
 enum UbicadorPlanSuelto {
     private static var buscando: Set<String> = []
+
+    /// El sitio elegido de la lista al crear el plan o, si no, el que ya se buscó por el nombre.
+    static func guardado(_ plan: PlanSuelto) -> CLLocationCoordinate2D? {
+        plan.sitioElegido?.coordenada ?? guardado(plan.lugar)
+    }
+
+    static func situar(_ plan: PlanSuelto) async -> CLLocationCoordinate2D? {
+        if let c = plan.sitioElegido?.coordenada { return c }
+        return await situar(plan.lugar)
+    }
 
     static func guardado(_ lugar: String) -> CLLocationCoordinate2D? {
         guard let par = UserDefaults.standard.array(forKey: TiempoPlan.claveSitio(lugar)) as? [Double],
@@ -44,6 +68,10 @@ enum UbicadorPlanSuelto {
 
         let peticion = MKLocalSearch.Request()
         peticion.naturalLanguageQuery = lugar.recortado
+        // Primero cerca de donde estáis (si la app ya tiene permiso de ubicación; aquí nunca lo pide).
+        if let aqui = CLLocationManager().location?.coordinate {
+            peticion.region = MKCoordinateRegion(center: aqui, latitudinalMeters: 100_000, longitudinalMeters: 100_000)
+        }
         guard let respuesta = try? await MKLocalSearch(request: peticion).start(),
               let sitio = respuesta.mapItems.first else { return nil }
         let c = sitio.placemark.coordinate
@@ -89,13 +117,19 @@ struct FilaTiempoPlan: View {
                 .padding(.top, 12)
             }
         }
-        .task(id: "\(plan.lugar.recortado)|\(TiempoPlan.toca(plan))") {
-            sitio = UbicadorPlanSuelto.guardado(plan.lugar)
+        .task(id: claveTarea) {
+            sitio = UbicadorPlanSuelto.guardado(plan)
             guard TiempoPlan.toca(plan) else { return }
-            guard let c = await UbicadorPlanSuelto.situar(plan.lugar) else { return }
+            guard let c = await UbicadorPlanSuelto.situar(plan) else { return }
             sitio = c
             await tiempo.cargar(lat: c.latitude, lon: c.longitude)
         }
+    }
+
+    /// Cambia si cambia el sitio (o su punto exacto) o si pasa a tocar enseñar el tiempo.
+    private var claveTarea: String {
+        let punto: String = plan.sitioElegido.map { "\($0.latitud),\($0.longitud)" } ?? ""
+        return "\(plan.lugar.recortado)|\(punto)|\(TiempoPlan.toca(plan))"
     }
 
     private func textoAccesible(_ p: PrevisionDia) -> String {
