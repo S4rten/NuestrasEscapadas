@@ -45,6 +45,31 @@ final class PruebasPlanesSueltos: XCTestCase {
         XCTAssertFalse(p.textoCuando.contains("20:30"))
     }
 
+    func testPlanesYEscapadasJuntosPorFecha() {
+        var roma = Escapada()
+        roma.id = "roma"
+        roma.fechaInicio = fecha(2026, 12, 20)
+        var lisboa = Escapada()
+        lisboa.id = "lisboa"
+        lisboa.fechaInicio = fecha(2027, 2, 1)
+
+        var teatro = PlanSuelto()
+        teatro.id = "teatro"
+        teatro.fecha = fecha(2026, 12, 12, 20, 30)          // antes de Roma: arriba del todo
+        var cena = PlanSuelto()
+        cena.id = "cena"
+        cena.fecha = fecha(2026, 12, 20, 21, 0)             // el mismo día que sale Roma: antes
+        var cine = PlanSuelto()
+        cine.id = "cine"
+        cine.fecha = fecha(2027, 1, 10, 18, 0)              // entre Roma y Lisboa
+
+        let linea = ElementoProximo.ordenar(escapadas: [lisboa, roma], planes: [cine, teatro, cena])
+        XCTAssertEqual(linea.map(\.id),
+                       ["plan-teatro", "plan-cena", "escapada-roma", "plan-cine", "escapada-lisboa"])
+        XCTAssertEqual(linea.firstIndex { !$0.esPlan }, 2)
+        XCTAssertEqual(linea[2].escapada?.id, "roma")
+    }
+
     func testSeLeeAunqueFaltenCampos() throws {
         let json = #"{"id":"x1","titulo":"Cine"}"#.data(using: .utf8)!
         let p = try JSONDecoder().decode(PlanSuelto.self, from: json)
