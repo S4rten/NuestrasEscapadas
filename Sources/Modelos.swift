@@ -78,6 +78,7 @@ enum Coleccion: String, CaseIterable {
     case entradas                           // entradas a museos, parques, tours… (Reservas)
     case regalos                            // regalos y encargos para la familia (Lista, Regalos.swift)
     case coches                             // coches de alquiler (Reservas, CocheAlquiler.swift)
+    case planes                             // planes de un día: teatro, cine… (PlanesSueltos.swift)
 }
 
 struct Miembro: Identifiable, Hashable {

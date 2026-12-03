@@ -11,6 +11,7 @@ struct InicioView: View {
     @State private var mostrandoNueva = false
     @State private var mostrandoAjustes = false
     @State private var mostrandoNovedades = false
+    @State private var mostrandoPlan = false
 
     /// Pestaña visible y un contador por pestaña: al salir de una pestaña se le
     /// cambia la identidad, así que al volver aparece cerrada desde el principio
@@ -44,12 +45,23 @@ struct InicioView: View {
                             }
                         }
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button {
-                                mostrandoNueva = true
+                            // Escapada (varios días, con todo) o plan de un día (teatro, cine…).
+                            Menu {
+                                Button {
+                                    mostrandoNueva = true
+                                } label: {
+                                    Label("Nueva escapada", systemImage: "airplane")
+                                }
+                                Button {
+                                    mostrandoPlan = true
+                                } label: {
+                                    Label("Nuevo plan de un día", systemImage: "ticket")
+                                }
                             } label: {
                                 Image(systemName: "plus.circle.fill")
                                     .font(.title3)
                             }
+                            .accessibilityLabel("Añadir")
                         }
                     }
             }
@@ -91,6 +103,9 @@ struct InicioView: View {
         .sheet(isPresented: $mostrandoNueva) {
             NuevaEscapadaView(existente: nil)
         }
+        .sheet(isPresented: $mostrandoPlan) {
+            FormularioPlanSuelto(existente: nil)
+        }
         .sheet(isPresented: $mostrandoAjustes) {
             AjustesView()
         }
@@ -115,6 +130,9 @@ struct ProximasView: View {
     @EnvironmentObject var sesion: Sesion
     @Binding var mostrandoNueva: Bool
     @State private var nuevaConFecha: FechaParaNueva? = nil
+    /// Plan de un día abierto para verlo o cambiarlo (PlanesSueltos.swift).
+    @State private var planAbierto: PlanSuelto? = nil
+    @State private var verPlanesPasados = false
     /// Para la transición zoom de la tarjeta a la ficha (iOS 18; TransicionZoom.swift).
     @Namespace private var zoom
 
@@ -194,14 +212,57 @@ struct ProximasView: View {
                     ContentUnavailableView {
                         Label("Sin escapadas próximas", systemImage: "airplane")
                     } description: {
-                        Text("Añade vuestro próximo viaje o plan de fin de semana.")
+                        Text("Añade vuestro próximo viaje con el +. Para teatro, cine o una cena, elegid «Nuevo plan de un día».")
                     } actions: {
-                        Button("Crear primer plan") {
+                        Button("Crear escapada") {
                             mostrandoNueva = true
                         }
                         .buttonStyle(.borderedProminent)
                     }
                     .padding(.top, 40)
+                }
+
+                // Planes de un día (teatro, cine…): solo el plan, sin nada más.
+                if !almacen.planesProximos.isEmpty || !almacen.planesPasados.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Antetitulo(texto: "Planes de un día")
+                            .padding(.horizontal, 4)
+                            .padding(.top, 6)
+
+                        ForEach(almacen.planesProximos) { plan in
+                            Button {
+                                planAbierto = plan
+                            } label: {
+                                FilaPlanSuelto(plan: plan)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        let pasados = almacen.planesPasados
+                        if !pasados.isEmpty {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) { verPlanesPasados.toggle() }
+                            } label: {
+                                Label(verPlanesPasados ? "Ocultar los planes pasados" : "Planes pasados (\(pasados.count))",
+                                      systemImage: verPlanesPasados ? "chevron.up" : "chevron.down")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 4)
+                            }
+                            .tint(Tema.coral)
+
+                            if verPlanesPasados {
+                                ForEach(pasados) { plan in
+                                    Button {
+                                        planAbierto = plan
+                                    } label: {
+                                        FilaPlanSuelto(plan: plan)
+                                            .opacity(0.65)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Hucha común para el próximo viaje.
@@ -218,6 +279,9 @@ struct ProximasView: View {
         }
         .sheet(item: $nuevaConFecha) { f in
             NuevaEscapadaView(existente: nil, fechaSugerida: f.fecha)
+        }
+        .sheet(item: $planAbierto) { plan in
+            FormularioPlanSuelto(existente: plan)
         }
     }
 }

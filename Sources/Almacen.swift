@@ -60,6 +60,8 @@ final class Almacen {
     private(set) var regalos: [Regalo] = []
     /// Coches de alquiler (Reservas, CocheAlquiler.swift).
     private(set) var coches: [CocheAlquiler] = []
+    /// Planes de un día (teatro, cine…), sin escapada (PlanesSueltos.swift).
+    private(set) var planes: [PlanSuelto] = []
     /// Imágenes de billetes ya descargadas, por ID. Solo se bajan cuando se ven.
     private(set) var billetesDescargados: [String: Data] = [:]
     /// true si el espacio no admite iPhones nuevos (se cambia en Ajustes).
@@ -502,6 +504,7 @@ final class Almacen {
         escuchar(.entradas, en: base, destino: \Almacen.entradas)
         escuchar(.regalos, en: base, destino: \Almacen.regalos)
         escuchar(.coches, en: base, destino: \Almacen.coches)
+        escuchar(.planes, en: base, destino: \Almacen.planes)
         escucharMiembros(en: base)
         // iPhones que piden entrar con el espacio cerrado (PedirEntrada.swift).
         escucharSolicitudes(en: base)
@@ -536,6 +539,7 @@ final class Almacen {
         entradas = []
         regalos = []
         coches = []
+        planes = []
         solicitudes = []
         accesoDenegado = false
         billetesDescargados = [:]
@@ -1122,6 +1126,7 @@ final class Almacen {
         case .entradas: return entradas.contains { $0.id == id }
         case .regalos: return regalos.contains { $0.id == id }
         case .coches: return coches.contains { $0.id == id }
+        case .planes: return planes.contains { $0.id == id }
         case .fotos, .billetesDatos: return false
         }
     }
@@ -1159,6 +1164,8 @@ final class Almacen {
             return ("💝", "añadió la fecha especial \(f.emoji) \(f.titulo)", "")
         case let d as Deseo:
             return ("⭐️", "añadió a la wishlist: \(d.titulo)", "")
+        case let p as PlanSuelto:
+            return (p.emoji, "apuntó un plan: \(p.titulo) (\(p.textoCuando))", "")
         case let o as Opcion:
             let precio = o.precio > 0 ? " (\(o.precio.formatoDivisa()))" : ""
             return ("⚖️", "propuso una opción: \(o.titulo)\(precio)", o.escapadaId)
