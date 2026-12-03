@@ -175,36 +175,49 @@ struct ProximasView: View {
                     .buttonStyle(.plain)
                 }
 
+                // Escapadas y planes de un día juntos, por fecha. El viaje en curso
+                // ya sale como "Hoy": no se repite debajo.
+                let restantes = proximas.filter { $0.id != enCurso?.id }
+                let linea = ElementoProximo.ordenar(escapadas: restantes, planes: almacen.planesProximos)
+                let corte = linea.firstIndex { !$0.esPlan } ?? linea.count
+                // Los planes que van antes de la próxima escapada, arriba del todo.
+                let planesAntes = Array(linea[..<corte])
+                let siguientes = corte < linea.count ? Array(linea[(corte + 1)...]) : []
+                let primeraEscapada = corte < linea.count ? linea[corte].escapada : nil
+
+                if !planesAntes.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(planesAntes) { elemento in
+                            fila(elemento)
+                        }
+                    }
+                }
+
                 TarjetaFechaEspecial { fecha in
                     nuevaConFecha = FechaParaNueva(fecha: fecha)
                 }
 
-                // El viaje en curso ya sale como "Hoy": no se repite debajo.
-                let restantes = proximas.filter { $0.id != enCurso?.id }
-
-                if let primera = restantes.first {
+                if let primera = primeraEscapada {
                     NavigationLink(value: primera.id) {
                         TarjetaCuentaAtras(escapada: primera)
                             .origenZoom(primera.id, en: zoom)
                     }
                     .buttonStyle(.plain)
 
-                    let siguientes = Array(restantes.dropFirst())
                     if !siguientes.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Antetitulo(texto: "En el horizonte")
                                 .padding(.horizontal, 4)
                                 .padding(.top, 6)
 
-                            ForEach(siguientes) { escapada in
-                                NavigationLink(value: escapada.id) {
-                                    FilaEscapada(escapada: escapada)
-                                        .origenZoom(escapada.id, en: zoom)
-                                }
-                                .buttonStyle(.plain)
+                            ForEach(siguientes) { elemento in
+                                fila(elemento)
                             }
                         }
                     }
+                } else if !planesAntes.isEmpty {
+                    // Solo hay planes de un día: no se dice «Sin escapadas».
+                    EmptyView()
                 } else if !almacen.escapadasCargadas {
                     ProgressView("Conectando…")
                         .padding(.top, 60)
@@ -222,44 +235,29 @@ struct ProximasView: View {
                     .padding(.top, 40)
                 }
 
-                // Planes de un día (teatro, cine…): solo el plan, sin nada más.
-                if !almacen.planesProximos.isEmpty || !almacen.planesPasados.isEmpty {
+                // Planes de un día ya pasados: plegados al final.
+                let pasados = almacen.planesPasados
+                if !pasados.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        Antetitulo(texto: "Planes de un día")
-                            .padding(.horizontal, 4)
-                            .padding(.top, 6)
-
-                        ForEach(almacen.planesProximos) { plan in
-                            Button {
-                                planAbierto = plan
-                            } label: {
-                                FilaPlanSuelto(plan: plan)
-                            }
-                            .buttonStyle(.plain)
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { verPlanesPasados.toggle() }
+                        } label: {
+                            Label(verPlanesPasados ? "Ocultar los planes pasados" : "Planes pasados (\(pasados.count))",
+                                  systemImage: verPlanesPasados ? "chevron.up" : "chevron.down")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 4)
                         }
+                        .tint(Tema.coral)
 
-                        let pasados = almacen.planesPasados
-                        if !pasados.isEmpty {
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) { verPlanesPasados.toggle() }
-                            } label: {
-                                Label(verPlanesPasados ? "Ocultar los planes pasados" : "Planes pasados (\(pasados.count))",
-                                      systemImage: verPlanesPasados ? "chevron.up" : "chevron.down")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 4)
-                            }
-                            .tint(Tema.coral)
-
-                            if verPlanesPasados {
-                                ForEach(pasados) { plan in
-                                    Button {
-                                        planAbierto = plan
-                                    } label: {
-                                        FilaPlanSuelto(plan: plan)
-                                            .opacity(0.65)
-                                    }
-                                    .buttonStyle(.plain)
+                        if verPlanesPasados {
+                            ForEach(pasados) { plan in
+                                Button {
+                                    planAbierto = plan
+                                } label: {
+                                    FilaPlanSuelto(plan: plan)
+                                        .opacity(0.65)
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -282,6 +280,26 @@ struct ProximasView: View {
         }
         .sheet(item: $planAbierto) { plan in
             FormularioPlanSuelto(existente: plan)
+        }
+    }
+
+    /// Una fila de la línea de Próximas: escapada (abre su ficha) o plan (abre el plan).
+    @ViewBuilder
+    private func fila(_ elemento: ElementoProximo) -> some View {
+        switch elemento {
+        case .escapada(let escapada):
+            NavigationLink(value: escapada.id) {
+                FilaEscapada(escapada: escapada)
+                    .origenZoom(escapada.id, en: zoom)
+            }
+            .buttonStyle(.plain)
+        case .plan(let plan):
+            Button {
+                planAbierto = plan
+            } label: {
+                FilaPlanSuelto(plan: plan)
+            }
+            .buttonStyle(.plain)
         }
     }
 }

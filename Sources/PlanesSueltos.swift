@@ -95,6 +95,57 @@ extension Almacen {
     }
 }
 
+// MARK: - Planes y escapadas juntos, por fecha (Próximas)
+
+/// Lo que sale en Próximas: escapadas y planes de un día mezclados en orden de fecha.
+enum ElementoProximo: Identifiable {
+    case escapada(Escapada)
+    case plan(PlanSuelto)
+
+    var id: String {
+        switch self {
+        case .escapada(let e): return "escapada-" + e.id
+        case .plan(let p): return "plan-" + p.id
+        }
+    }
+
+    /// El día en que empieza.
+    var dia: Date {
+        switch self {
+        case .escapada(let e): return e.fechaInicio.inicioDelDia
+        case .plan(let p): return p.fecha.inicioDelDia
+        }
+    }
+
+    private var hora: Date {
+        switch self {
+        case .escapada(let e): return e.fechaInicio
+        case .plan(let p): return p.fecha
+        }
+    }
+
+    var esPlan: Bool {
+        if case .plan = self { return true }
+        return false
+    }
+
+    var escapada: Escapada? {
+        if case .escapada(let e) = self { return e }
+        return nil
+    }
+
+    /// Por día; el mismo día, primero el plan (el teatro antes de salir de viaje,
+    /// o una cena ese mismo día) y después por hora.
+    static func ordenar(escapadas: [Escapada], planes: [PlanSuelto]) -> [ElementoProximo] {
+        let todos = escapadas.map { ElementoProximo.escapada($0) } + planes.map { ElementoProximo.plan($0) }
+        return todos.sorted { a, b in
+            if a.dia != b.dia { return a.dia < b.dia }
+            if a.esPlan != b.esPlan { return a.esPlan }
+            return a.hora < b.hora
+        }
+    }
+}
+
 // MARK: - Calendario
 
 extension Calendario {
