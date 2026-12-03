@@ -61,5 +61,73 @@ final class PruebasAnoEnEscapadas: XCTestCase {
         XCTAssertNil(r.mejor)
         XCTAssertNil(r.mesFavorito)
         XCTAssertEqual(r.sellosNuevos, 0)
+        XCTAssertEqual(r.planes, 0)
+    }
+
+    // MARK: Planes de un día (solo la cifra)
+
+    private func plan(_ id: String, _ fecha: Date) -> PlanSuelto {
+        var p = PlanSuelto()
+        p.id = id
+        p.titulo = "Plan \(id)"
+        p.fecha = fecha
+        return p
+    }
+
+    func testPlanesDelAnoSoloComoCifra() {
+        let planes = [
+            plan("cine", fecha(2025, 2, 14)),
+            plan("teatro", fecha(2025, 11, 3)),
+            plan("cena", fecha(2024, 6, 1)),                      // otro año
+            plan("futuro", Date().inicioDelDia.sumando(dias: 30)), // aún no ha pasado
+        ]
+        let r = ResumenAno.calcular(ano: 2025, escapadas: viajes, retos: { _ in 0 },
+                                    gastado: { _ in 0 }, planes: planes)
+        XCTAssertEqual(r.planes, 2)
+        // No cambian ni las escapadas ni los sellos.
+        XCTAssertEqual(r.viajes.count, 4)
+        XCTAssertEqual(r.sellos.count, 4)
+    }
+
+    func testFraseDelAnuarioParaVoiceOver() {
+        let r = ResumenAno.calcular(ano: 2025, escapadas: viajes, retos: { _ in 1 }, gastado: { _ in 0 },
+                                    planes: [plan("cine", fecha(2025, 2, 14))])
+        let t = r.textoAccesible
+        XCTAssertTrue(t.hasPrefix("Anuario de 2025: 4 escapadas, 13 días fuera, 3 países y 4 retos."), t)
+        XCTAssertTrue(t.contains("Y 1 plan de un día."), t)
+        XCTAssertTrue(t.contains("Sellos: "), t)
+        XCTAssertTrue(t.contains("El mes más viajero: mayo."), t)
+    }
+
+    @MainActor   // son funciones de la pantalla (View)
+    func testFrasesDelPasaporteParaVoiceOver() throws {
+        XCTAssertEqual(PasaporteSellosView.textoResumen(sellos: 1, paises: 1, deCatalogo: 1, total: 73),
+                       "1 sello de 1 país. 1 de 73 ciudades del catálogo.")
+        XCTAssertEqual(PasaporteSellosView.textoResumen(sellos: 5, paises: 0, deCatalogo: 2, total: 73),
+                       "5 sellos. 2 de 73 ciudades del catálogo.")
+
+        let madrid = Pasaporte.sellos(viajes).first { $0.id == "ciudad-madrid" }
+        let texto = PasaporteSellosView.textoSello(try XCTUnwrap(madrid))
+        XCTAssertTrue(texto.contains("Conseguido 2 veces"), texto)   // 2024 y 2025
+        XCTAssertTrue(texto.contains("Viaje a 2024"), texto)
+    }
+
+    // MARK: Aviso del 31 de diciembre
+
+    func testAvisoDelAnuario() {
+        let hoy = fecha(2025, 6, 1)
+        let aviso = Avisos.avisoAnuario(escapadas: viajes, hoy: hoy)
+        XCTAssertEqual(aviso?.id, "anuario-2025")
+        XCTAssertEqual(aviso?.titulo, "📖 Ya está vuestro 2025 en escapadas")
+        XCTAssertEqual(aviso?.abrir, "anuario")
+        XCTAssertTrue(aviso?.cuerpo.hasPrefix("4 escapadas") ?? false, aviso?.cuerpo ?? "")
+        var c = DateComponents()
+        c.year = 2025; c.month = 12; c.day = 31; c.hour = 19
+        XCTAssertEqual(aviso?.fecha, Calendar.current.date(from: c))
+    }
+
+    func testSinEscapadasEseAnoNoHayAviso() {
+        XCTAssertNil(Avisos.avisoAnuario(escapadas: viajes, hoy: fecha(2023, 3, 1)))
+        XCTAssertNil(Avisos.avisoAnuario(escapadas: [], hoy: fecha(2025, 3, 1)))
     }
 }

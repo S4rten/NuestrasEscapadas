@@ -46,6 +46,8 @@ targets:
         CFBundleLocalizations:
           - es
         NSCalendarsWriteOnlyAccessUsageDescription: "Para añadir vuestras escapadas, vuelos y planes a tu calendario."
+        # Solo se pide al cambiar o quitar lo que la app ya añadió (sin él iOS no deja tocarlo).
+        NSCalendarsFullAccessUsageDescription: "Para cambiar o quitar del calendario los eventos que añadió la app, sin que salgan repetidos."
         # Copia automática (CopiaAutomatica.swift): que la carpeta de la app se vea en
         # Archivos › En mi iPhone › Escapadas.
         UIFileSharingEnabled: true
@@ -89,6 +91,8 @@ targets:
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Para guardar en tu galería las fotos de los retos."
         # Añadir la escapada al Calendario (solo escribir, la app no lee tu calendario).
         INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription: "Para añadir vuestras escapadas, vuelos y planes a tu calendario."
+        # Cambiar o quitar lo que la app ya añadió (solo se pide en ese momento).
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Para cambiar o quitar del calendario los eventos que añadió la app, sin que salgan repetidos."
         # ¿Y ahora qué?: sin este texto iOS no deja pedir la ubicación.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Para proponeros sitios cerca de donde estáis durante el viaje."
 

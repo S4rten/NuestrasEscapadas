@@ -107,6 +107,137 @@ final class PruebasPlanesSueltos: XCTestCase {
         XCTAssertNil(FotosPlan.url("", ancho: 500))
     }
 
+    // MARK: Avisos y calendario
+
+    func testAvisosDePlanConHora() {
+        var p = PlanSuelto()
+        p.id = "teatro"
+        p.titulo = "Teatro"
+        p.emoji = "🎭"
+        p.conHora = true
+        p.lugar = "Teatro Real"
+        p.fecha = fecha(2026, 12, 12, 20, 30)
+        let avisos = Avisos.avisosPlan(p)
+        XCTAssertEqual(avisos.count, 2)
+        XCTAssertEqual(avisos[0].id, "suelto1-teatro")
+        XCTAssertEqual(avisos[0].fecha, fecha(2026, 12, 11, 20, 0))      // la víspera a las 20:00
+        XCTAssertEqual(avisos[0].titulo, "Mañana: 🎭 Teatro")
+        XCTAssertTrue(avisos[0].cuerpo.contains("Teatro Real"), avisos[0].cuerpo)
+        XCTAssertEqual(avisos[1].id, "suelto0-teatro")
+        XCTAssertEqual(avisos[1].fecha, fecha(2026, 12, 12, 19, 30))     // 1 h antes
+        XCTAssertEqual(avisos[1].titulo, "🎭 Teatro en 1 h")
+    }
+
+    func testAvisosDePlanSinHora() {
+        var p = PlanSuelto()
+        p.id = "feria"
+        p.titulo = "Feria"
+        p.emoji = "🎉"
+        p.conHora = false
+        p.fecha = fecha(2026, 12, 12)
+        let avisos = Avisos.avisosPlan(p)
+        XCTAssertEqual(avisos.map(\.fecha), [fecha(2026, 12, 11, 20, 0), fecha(2026, 12, 12, 9, 0)])
+        XCTAssertEqual(avisos[1].titulo, "Hoy: 🎉 Feria")
+        XCTAssertFalse(avisos[1].cuerpo.contains(" en "), avisos[1].cuerpo)   // sin sitio, no dice «en»
+    }
+
+    func testTiempoSoloConSitioYUnaSemanaOMenos() {
+        let hoy = fecha(2026, 12, 3, 10, 0)
+        var p = PlanSuelto()
+        p.fecha = fecha(2026, 12, 10, 20, 0)                     // dentro de 7 días
+        XCTAssertFalse(TiempoPlan.toca(p, hoy: hoy))             // sin sitio
+        p.lugar = "Teatro Real, Madrid"
+        XCTAssertTrue(TiempoPlan.toca(p, hoy: hoy))
+        p.fecha = fecha(2026, 12, 11, 20, 0)                     // dentro de 8 días
+        XCTAssertFalse(TiempoPlan.toca(p, hoy: hoy))
+        p.fecha = fecha(2026, 12, 3, 22, 0)                      // hoy
+        XCTAssertTrue(TiempoPlan.toca(p, hoy: hoy))
+        p.fecha = fecha(2026, 12, 2, 22, 0)                      // ayer
+        XCTAssertFalse(TiempoPlan.toca(p, hoy: hoy))
+    }
+
+    // MARK: VoiceOver
+
+    func testFraseDelPlanParaVoiceOver() {
+        var p = PlanSuelto()
+        p.titulo = "Teatro"
+        p.lugar = "Teatro Real"
+        p.conHora = true
+        let dia = Date().inicioDelDia.sumando(dias: 5)
+        p.fecha = Calendar.current.date(bySettingHour: 20, minute: 30, second: 0, of: dia) ?? dia
+        let t = p.textoAccesible
+        XCTAssertTrue(t.hasPrefix("Plan de un día: Teatro, en Teatro Real, "), t)
+        XCTAssertTrue(t.contains("a las 20:30"), t)
+        XCTAssertTrue(t.hasSuffix("Faltan 5 días."), t)
+        XCTAssertFalse(t.contains(" d "), t)               // nada de «En 5 d»
+
+        p.fecha = Date()
+        XCTAssertTrue(p.textoAccesible.hasSuffix("Es hoy."))
+        p.lugar = ""
+        p.conHora = false
+        XCTAssertFalse(p.textoAccesible.contains(", en "))
+        XCTAssertFalse(p.textoAccesible.contains("a las"))
+    }
+
+    func testCuentaAtrasParaVoiceOver() {
+        XCTAssertEqual(PlanSuelto.textoFaltan(dias: 2, horas: 3, minutos: 1), "Faltan 2 días, 3 horas y 1 minuto")
+        XCTAssertEqual(PlanSuelto.textoFaltan(dias: 1, horas: 0, minutos: 5), "Faltan 1 día, 0 horas y 5 minutos")
+        XCTAssertEqual(PlanSuelto.textoFaltan(dias: 0, horas: 1, minutos: 0), "Faltan 1 hora y 0 minutos")
+        XCTAssertEqual(PlanSuelto.textoFaltan(dias: 0, horas: 0, minutos: 12), "Faltan 12 minutos")
+    }
+
+    @MainActor
+    func testEventoDelCalendario() {
+        var p = PlanSuelto()
+        p.titulo = "Cine"
+        p.emoji = "🎬"
+        p.conHora = true
+        p.fecha = fecha(2026, 12, 12, 18, 0)
+        let conHora = Calendario.evento(de: p)
+        XCTAssertEqual(conHora.titulo, "🎬 Cine")
+        XCTAssertEqual(conHora.fin, fecha(2026, 12, 12, 20, 0))
+        XCTAssertEqual(conHora.alarmaMinutos, 60)
+        XCTAssertFalse(conHora.todoElDia)
+
+        p.conHora = false
+        let todoElDia = Calendario.evento(de: p)
+        XCTAssertTrue(todoElDia.todoElDia)
+        XCTAssertEqual(todoElDia.inicio, fecha(2026, 12, 12))
+        XCTAssertNil(todoElDia.alarmaMinutos)
+    }
+
+    @MainActor
+    func testFirmaCambiaSoloConLoQueSaleEnElEvento() {
+        var p = PlanSuelto()
+        p.titulo = "Cena"
+        p.emoji = "🍽️"
+        p.conHora = true
+        p.fecha = fecha(2026, 12, 12, 21, 0)
+        let antes = Calendario.firma(de: p)
+        p.creadoEn = Date().addingTimeInterval(-999)             // no sale en el calendario
+        XCTAssertEqual(Calendario.firma(de: p), antes)
+        p.fecha = fecha(2026, 12, 12, 21, 30)                    // cambia la hora
+        XCTAssertNotEqual(Calendario.firma(de: p), antes)
+        p.fecha = fecha(2026, 12, 12, 21, 0)
+        p.lugar = "Casa Lucio"                                   // cambia el sitio
+        XCTAssertNotEqual(Calendario.firma(de: p), antes)
+    }
+
+    @MainActor
+    func testPlanSinAnadirNoEstaDesactualizado() {
+        var p = PlanSuelto()
+        p.id = "nunca-anadido-\(UUID().uuidString)"
+        XCTAssertNil(Calendario.fechaAnadida(plan: p.id))
+        XCTAssertFalse(Calendario.desactualizado(p))
+    }
+
+    func testRegistroDelCalendarioSeGuardaYLee() throws {
+        let r = RegistroCalendario(ids: ["a", "b"], titulos: ["🎭 Teatro"],
+                                   desde: fecha(2026, 12, 12), hasta: fecha(2026, 12, 13), firma: "x")
+        let datos = try JSONEncoder().encode(r)
+        XCTAssertEqual(try JSONDecoder().decode(RegistroCalendario.self, from: datos), r)
+    }
+
     func testSeLeeAunqueFaltenCampos() throws {
         let json = #"{"id":"x1","titulo":"Cine"}"#.data(using: .utf8)!
         let p = try JSONDecoder().decode(PlanSuelto.self, from: json)
