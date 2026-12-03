@@ -87,7 +87,7 @@ struct ListaSecciones: View {
                 }
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
-                        almacen.borrar(id: tarea.id, de: .checklist)
+                        almacen.borrarConDeshacer(id: tarea.id, de: .checklist, texto: "Tarea borrada")
                     } label: {
                         Label("Borrar", systemImage: "trash")
                     }
@@ -188,7 +188,7 @@ struct ListaSecciones: View {
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
-                            almacen.borrar(id: idea.id, de: .ideas)
+                            almacen.borrarConDeshacer(id: idea.id, de: .ideas, texto: "Idea borrada")
                         } label: {
                             Label("Borrar", systemImage: "trash")
                         }

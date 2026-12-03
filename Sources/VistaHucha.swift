@@ -343,7 +343,7 @@ struct DetalleHuchaView: View {
                         }
                         .swipeActions {
                             Button(role: .destructive) {
-                                almacen.borrar(id: a.id, de: .aportaciones)
+                                almacen.borrarConDeshacer(id: a.id, de: .aportaciones, texto: "Aportación borrada")
                             } label: {
                                 Label("Borrar", systemImage: "trash")
                             }

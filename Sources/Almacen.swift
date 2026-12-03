@@ -74,10 +74,25 @@ final class Almacen {
         let nuevo = ahora.inicioDelDia
         if nuevo != dia { dia = nuevo }
     }
+
+    /// Momento con el que se decide qué sorpresas de los planes de un día ya se han
+    /// desvelado. Se adelanta (`marcarRevelacion`) justo cuando se desvela una.
+    private(set) var revelacionPlanes: Date = Date()
+
+    func marcarRevelacion(_ ahora: Date = Date()) {
+        revelacionPlanes = ahora
+    }
+
+    /// El ID de la persona de este iPhone en el espacio ("" hasta conectarse).
+    var miIdActual: String { miId }
     /// Imágenes de billetes ya descargadas, por ID. Solo se bajan cuando se ven.
     private(set) var billetesDescargados: [String: Data] = [:]
     /// true si el espacio no admite iPhones nuevos (se cambia en Ajustes).
     private(set) var espacioCerrado = false
+    /// true si el espacio ya se cerró solo una vez al estar los dos (no se repite).
+    private(set) var cierreAutomaticoHecho = false
+    /// El documento del espacio ya ha llegado de la nube (no solo de la copia del iPhone).
+    private(set) var espacioConfirmado = false
     /// Clave gratuita de AeroDataBox (RapidAPI) para traer horarios de vuelos.
     /// Va en el documento del espacio, así la usan los dos iPhones.
     private(set) var claveVuelos = ""
@@ -313,6 +328,34 @@ final class Almacen {
         return "No se pudo entrar en el espacio: \(error.localizedDescription)"
     }
 
+    // MARK: Cierre automático
+    // Mientras el espacio está abierto, cualquiera con el código puede entrar. En cuanto
+    // estáis los dos dentro se cierra solo, UNA vez (queda apuntado en el espacio con
+    // «cierreAutomatico»): si luego lo abrís a propósito, ya no se vuelve a cerrar solo.
+    // Con el espacio cerrado, un iPhone nuevo puede pedir permiso (PedirEntrada.swift).
+
+    /// ¿Toca cerrarlo solo? Con 2 personas o más, abierto y sin haberlo hecho antes.
+    nonisolated static func tocaCerrarSolo(personas: Int, cerrado: Bool, yaHecho: Bool) -> Bool {
+        personas >= 2 && !cerrado && !yaHecho
+    }
+
+    /// Lo cierra si ya estáis los dos. Solo con el espacio ya leído de la nube (no de la
+    /// copia del iPhone), para no decidir con datos viejos.
+    func cerrarSiYaEstaisLosDos() {
+        guard !codigo.isEmpty, espacioConfirmado, nubeConfirmada else { return }
+        let personas = Set(miembros.map(\.id)).count
+        guard Almacen.tocaCerrarSolo(personas: personas, cerrado: espacioCerrado, yaHecho: cierreAutomaticoHecho) else { return }
+        cierreAutomaticoHecho = true
+        espacioCerrado = true
+        Firestore.firestore().collection("parejas").document(codigo)
+            .setData(["cerrado": true, "cierreAutomatico": true], merge: true) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "cerrar el espacio") }
+                }
+            }
+        anotarNovedad(icono: "🔒", texto: "cerró el espacio a iPhones nuevos: ya estáis los dos", escapadaId: "")
+    }
+
     /// Cierra o abre el espacio a iPhones nuevos.
     func cambiarCierre(_ cerrado: Bool) {
         guard !codigo.isEmpty else { return }
@@ -540,6 +583,7 @@ final class Almacen {
         for l in listeners { l.remove() }
         listeners.removeAll()
         codigo = ""
+        ultimoBorrado = nil
         for t in Almacen.tabla { t.vaciar(self) }
         documentosIlegibles = [:]
         solicitudes = []
@@ -547,6 +591,8 @@ final class Almacen {
         billetesDescargados = [:]
         billetesEnDescarga = []
         espacioCerrado = false
+        cierreAutomaticoHecho = false
+        espacioConfirmado = false
         claveVuelos = ""
         claveMapas = ""
         novedadesLimpiadas = false
@@ -588,6 +634,8 @@ final class Almacen {
         let datosAparte: Coleccion?
         /// Solo para las pruebas: pone la lista sin pasar por la nube. false si no es del tipo.
         let poner: @MainActor (Almacen, Any) -> Bool
+        /// Lo que hace falta para volver a crear ese documento tal cual (para «Deshacer»).
+        let copia: @MainActor (Almacen, String) -> (@MainActor (Almacen) -> Void)?
     }
 
     /// Solo para las pruebas: pone los datos de una colección como si hubieran llegado de la nube.
@@ -596,7 +644,7 @@ final class Almacen {
         Almacen.tabla.first { $0.coleccion == coleccion }?.poner(self, lista) ?? false
     }
 
-    private static func entrada<T: Decodable & Identifiable>(
+    private static func entrada<T: Codable & Identifiable>(
         _ coleccion: Coleccion,
         _ lista: ReferenceWritableKeyPath<Almacen, [T]>,
         escapada: KeyPath<T, String>? = nil,
@@ -618,6 +666,10 @@ final class Almacen {
                 a.agrupados[coleccion] = nil
                 a[keyPath: lista] = nueva
                 return true
+            },
+            copia: { a, id in
+                guard let guardado = a[keyPath: lista].first(where: { $0.id == id }) else { return nil }
+                return { almacen in almacen.guardar(guardado, en: coleccion, anotar: false) }
             }
         )
     }
@@ -727,8 +779,12 @@ final class Almacen {
             let cerrado = (snapshot?.data()?["cerrado"] as? Bool) ?? false
             let clave = (snapshot?.data()?["claveVuelos"] as? String) ?? ""
             let mapas = (snapshot?.data()?["claveMapas"] as? String) ?? ""
+            let automatico = (snapshot?.data()?["cierreAutomatico"] as? Bool) ?? false
+            let deLaNube = snapshot != nil && snapshot?.metadata.isFromCache == false
             Task { @MainActor in
                 guard let self = self else { return }
+                if deLaNube { self.espacioConfirmado = true }
+                if self.cierreAutomaticoHecho != automatico { self.cierreAutomaticoHecho = automatico }
                 if self.espacioCerrado != cerrado { self.espacioCerrado = cerrado }
                 if self.claveVuelos != clave { self.claveVuelos = clave }
                 if self.claveMapas != mapas { self.claveMapas = mapas }
@@ -1001,6 +1057,48 @@ final class Almacen {
                 Task { @MainActor in self?.registrarFallo(error, "borrar") }
             }
         }
+    }
+
+    // MARK: Deshacer al borrar
+    // Se borra al momento (en los dos iPhones), pero este iPhone se queda unos segundos con
+    // una copia: «Deshacer» lo vuelve a crear tal cual, con el mismo ID.
+
+    /// Lo último que se ha borrado con «Deshacer» (el aviso de abajo de la pantalla).
+    struct Borrado: Identifiable {
+        let id = UUID()
+        let texto: String                                   // «Plan borrado»
+        let recrear: [@MainActor (Almacen) -> Void]
+    }
+
+    private(set) var ultimoBorrado: Borrado? = nil
+
+    /// Segundos que se puede deshacer.
+    nonisolated static let segundosDeshacer: Double = 6
+
+    /// Borra uno o varios documentos y deja deshacerlo unos segundos. `texto` es lo que
+    /// sale en el aviso («Gasto borrado»). Lo que ya no está en la app se borra sin más.
+    func borrarConDeshacer(_ ids: [String], de coleccion: Coleccion, texto: String) {
+        guard !codigo.isEmpty, !ids.isEmpty else { return }
+        let entradaTabla = Almacen.tabla.first { $0.coleccion == coleccion }
+        let copias = ids.compactMap { entradaTabla?.copia(self, $0) }
+        for id in ids { borrar(id: id, de: coleccion) }
+        ultimoBorrado = copias.isEmpty ? nil : Borrado(texto: texto, recrear: copias)
+    }
+
+    func borrarConDeshacer(id: String, de coleccion: Coleccion, texto: String) {
+        borrarConDeshacer([id], de: coleccion, texto: texto)
+    }
+
+    /// Vuelve a crear lo último que se borró.
+    func deshacerBorrado() {
+        guard let b = ultimoBorrado else { return }
+        ultimoBorrado = nil
+        for recrear in b.recrear { recrear(self) }
+    }
+
+    /// Ya no se puede deshacer (se acabó el tiempo o se cerró el aviso).
+    func olvidarBorrado(_ id: UUID) {
+        if ultimoBorrado?.id == id { ultimoBorrado = nil }
     }
 
     /// Borra la escapada y todo lo que cuelga de ella. Va en tandas de 400 como mucho

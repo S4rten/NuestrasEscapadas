@@ -60,7 +60,7 @@ struct FechasEspecialesView: View {
                     FilaFechaEspecial(fecha: f)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
-                                almacen.borrar(id: f.id, de: .fechasEspeciales)
+                                almacen.borrarConDeshacer(id: f.id, de: .fechasEspeciales, texto: "Fecha especial borrada")
                             } label: {
                                 Label("Borrar", systemImage: "trash")
                             }

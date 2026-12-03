@@ -206,7 +206,7 @@ struct SeccionGastosDelDia: View {
                 .onTapGesture { hoja = .gasto(gasto) }
                 .swipeActions(edge: .trailing) {
                     Button(role: .destructive) {
-                        almacen.borrar(id: gasto.id, de: .gastos)
+                        almacen.borrarConDeshacer(id: gasto.id, de: .gastos, texto: "Gasto borrado")
                     } label: {
                         Label("Borrar", systemImage: "trash")
                     }

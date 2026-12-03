@@ -18,10 +18,13 @@ struct InicioView: View {
     /// (sin la escapada, estadística o ventana que tuvieras abierta).
     @State private var pestana = 0
     @State private var reinicios = [0, 0, 0, 0]
+    /// Lo abierto en Próximas (para llevar a una escapada al tocar su aviso).
+    @State private var rutaProximas = NavigationPath()
+    @ObservedObject private var avisos = Avisos.compartido
 
     var body: some View {
         TabView(selection: $pestana) {
-            NavigationStack {
+            NavigationStack(path: $rutaProximas) {
                 ProximasView(mostrandoNueva: $mostrandoNueva)
                     .navigationTitle("Escapadas")
                     .toolbar {
@@ -97,6 +100,13 @@ struct InicioView: View {
             if reinicios.indices.contains(anterior) {
                 reinicios[anterior] += 1
             }
+            if anterior == 0 { rutaProximas = NavigationPath() }
+        }
+        // Al tocar un aviso: su escapada (en la pestaña que toca) o su plan de un día.
+        .onAppear { irAlAviso() }
+        .onChange(of: avisos.escapadaPendiente) { _, _ in irAlAviso() }
+        .onChange(of: avisos.planPendiente) { _, nuevo in
+            if nuevo != nil && pestana != 0 { pestana = 0 }
         }
         // ¡Sello conseguido! al terminar una escapada (SelloConseguido.swift).
         .avisoSelloConseguido()
@@ -112,6 +122,16 @@ struct InicioView: View {
         .sheet(isPresented: $mostrandoNovedades) {
             NovedadesView()
         }
+    }
+
+    /// Abre en Próximas la ficha de la escapada del aviso tocado. La pestaña de la ficha
+    /// la pone la propia ficha (DetalleEscapadaView), que también borra lo pendiente.
+    private func irAlAviso() {
+        guard let a = avisos.escapadaPendiente else { return }
+        if pestana != 0 { pestana = 0 }
+        var ruta = NavigationPath()
+        ruta.append(a.id)
+        rutaProximas = ruta
     }
 }
 
@@ -132,7 +152,11 @@ struct ProximasView: View {
     @State private var nuevaConFecha: FechaParaNueva? = nil
     /// Plan de un día abierto para verlo o cambiarlo (PlanesSueltos.swift).
     @State private var planAbierto: PlanSuelto? = nil
+    /// Plan sorpresa que aún no se puede ver: solo sale cuándo se desvela (y la pista).
+    @State private var sorpresaTocada: PlanSuelto? = nil
     @State private var verPlanesPasados = false
+    /// Para abrir lo que dice un aviso tocado (Avisos.swift).
+    @ObservedObject private var avisos = Avisos.compartido
     /// Para la transición zoom de la tarjeta a la ficha (iOS 18; TransicionZoom.swift).
     @Namespace private var zoom
 
@@ -197,7 +221,7 @@ struct ProximasView: View {
                         .buttonStyle(.plain)
                     case .plan(let plan):
                         Button {
-                            planAbierto = plan
+                            abrir(plan)
                         } label: {
                             TarjetaCuentaAtrasPlan(plan: plan)
                         }
@@ -249,7 +273,7 @@ struct ProximasView: View {
                         if verPlanesPasados {
                             ForEach(pasados) { plan in
                                 Button {
-                                    planAbierto = plan
+                                    abrir(plan)
                                 } label: {
                                     FilaPlanSuelto(plan: plan)
                                         .opacity(0.65)
@@ -281,6 +305,39 @@ struct ProximasView: View {
         .sheet(item: $planAbierto) { plan in
             FormularioPlanSuelto(existente: plan)
         }
+        .alert("🎁 Plan sorpresa", isPresented: Binding(get: { sorpresaTocada != nil },
+                                                      set: { if !$0 { sorpresaTocada = nil } })) {
+            Button("¡Qué ganas!", role: .cancel) {}
+        } message: {
+            if let p = sorpresaTocada {
+                Text("\(p.textoCuando). \(p.textoRevelacion).\(p.notas.isEmpty ? "" : "\n\n\(p.notas)")")
+            }
+        }
+        // Al tocar el aviso de un plan de un día se abre ese plan.
+        .onAppear { abrirPlanDelAviso() }
+        .onChange(of: avisos.planPendiente) { _, _ in abrirPlanDelAviso() }
+        .onChange(of: almacen.planes.count) { _, _ in abrirPlanDelAviso() }
+    }
+
+    /// Abre el plan o, si es una sorpresa que aún no se puede ver, solo cuándo se desvela.
+    /// (Con la copia tapada no se abre el formulario: al guardar se perdería el plan de verdad.)
+    private func abrir(_ plan: PlanSuelto) {
+        if plan.tapado {
+            sorpresaTocada = plan
+        } else if let real = almacen.planes.first(where: { $0.id == plan.id }) {
+            planAbierto = real
+        } else {
+            planAbierto = plan
+        }
+    }
+
+    private func abrirPlanDelAviso() {
+        guard let id = avisos.planPendiente else { return }
+        let visible = almacen.planesProximos.first { $0.id == id }
+            ?? almacen.planesPasados.first { $0.id == id }
+        guard let plan = visible else { return }        // aún no ha llegado: se reintenta al llegar
+        avisos.planPendiente = nil
+        abrir(plan)
     }
 
     /// Una fila de la línea de Próximas: escapada (abre su ficha) o plan (abre el plan).
@@ -295,7 +352,7 @@ struct ProximasView: View {
             .buttonStyle(.plain)
         case .plan(let plan):
             Button {
-                planAbierto = plan
+                abrir(plan)
             } label: {
                 FilaPlanSuelto(plan: plan)
             }

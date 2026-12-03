@@ -454,7 +454,7 @@ struct PlanSecciones: View {
                     .tint(.red)
                 } else {
                     Button(role: .destructive) {
-                        almacen.borrar(id: actividadId, de: .actividades)
+                        almacen.borrarConDeshacer(id: actividadId, de: .actividades, texto: "Plan borrado")
                     } label: {
                         Label("Borrar", systemImage: "trash")
                     }
@@ -474,7 +474,7 @@ struct PlanSecciones: View {
         ) { a in
             let total = PlanVariosDias.copias(de: a, almacen: almacen).count
             Button("Solo del día \(a.dia)", role: .destructive) {
-                almacen.borrar(id: a.id, de: .actividades)
+                almacen.borrarConDeshacer(id: a.id, de: .actividades, texto: "Plan borrado del día \(a.dia)")
             }
             Button("De los \(total) días", role: .destructive) {
                 PlanVariosDias.borrarTodos(a, almacen: almacen)

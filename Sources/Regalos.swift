@@ -227,7 +227,7 @@ struct SeccionRegalos: View {
         .onTapGesture { hoja = .regalo(r) }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                almacen.borrar(id: r.id, de: .regalos)
+                almacen.borrarConDeshacer(id: r.id, de: .regalos, texto: "Regalo borrado")
             } label: {
                 Label("Borrar", systemImage: "trash")
             }
@@ -399,7 +399,7 @@ struct FormularioRegalo: View {
             }
             .confirmationDialog("¿Borrar este regalo?", isPresented: $confirmandoBorrado, titleVisibility: .visible) {
                 Button("Borrar", role: .destructive) {
-                    if let r = existente { almacen.borrar(id: r.id, de: .regalos) }
+                    if let r = existente { almacen.borrarConDeshacer(id: r.id, de: .regalos, texto: "Regalo borrado") }
                     dismiss()
                 }
                 Button("Cancelar", role: .cancel) {}

@@ -145,7 +145,7 @@ struct SeccionPagosPareja: View {
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
-                            almacen.borrar(id: pago.id, de: .pagos)
+                            almacen.borrarConDeshacer(id: pago.id, de: .pagos, texto: "Pago borrado")
                         } label: {
                             Label("Borrar", systemImage: "trash")
                         }

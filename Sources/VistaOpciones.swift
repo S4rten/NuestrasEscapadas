@@ -99,7 +99,7 @@ struct OpcionesSecciones: View {
             set: { if !$0 { borrando = nil } }
         ), titleVisibility: .visible) {
             Button("Borrar", role: .destructive) {
-                if let o = borrando { almacen.borrar(id: o.id, de: .opciones) }
+                if let o = borrando { almacen.borrarConDeshacer(id: o.id, de: .opciones, texto: "Opción borrada") }
                 borrando = nil
             }
             Button("Cancelar", role: .cancel) { borrando = nil }

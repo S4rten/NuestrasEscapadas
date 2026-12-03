@@ -99,13 +99,25 @@ struct DetalleEscapadaView: View {
     @State private var mensajeCalendario: String? = nil
     @ObservedObject private var red = MonitorConexion.compartido
     @ObservedObject private var visto = VistoReciente.compartido
+    /// Al tocar un aviso de esta escapada se abre en su pestaña (Avisos.swift).
+    @ObservedObject private var avisos = Avisos.compartido
 
     var body: some View {
-        if let escapada = almacen.escapada(escapadaId) {
-            contenido(escapada)
-        } else {
-            ContentUnavailableView("Esta escapada ya no existe", systemImage: "questionmark.folder")
+        Group {
+            if let escapada = almacen.escapada(escapadaId) {
+                contenido(escapada)
+            } else {
+                ContentUnavailableView("Esta escapada ya no existe", systemImage: "questionmark.folder")
+            }
         }
+        .onAppear { pestanaDelAviso() }
+        .onChange(of: avisos.escapadaPendiente) { _, _ in pestanaDelAviso() }
+    }
+
+    private func pestanaDelAviso() {
+        guard let a = avisos.escapadaPendiente, a.id == escapadaId else { return }
+        pestana = a.pestana
+        avisos.escapadaPendiente = nil
     }
 
     @ViewBuilder

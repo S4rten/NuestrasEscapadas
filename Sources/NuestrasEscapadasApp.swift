@@ -68,6 +68,11 @@ struct RaizView: View {
                 BienvenidaView()
             } else {
                 InicioView()
+                    // «Plan borrado · Deshacer» (AvisoDeshacer.swift), encima de las pestañas.
+                    .overlay(alignment: .bottom) {
+                        AvisoDeshacer()
+                            .padding(.bottom, 58)
+                    }
                     .task(id: sesion.codigo) {
                         await almacen.conectar(codigo: sesion.codigo, miId: sesion.miId, miNombre: sesion.miNombre)
                     }
@@ -89,6 +94,22 @@ struct RaizView: View {
                         try? await Task.sleep(nanoseconds: 2_000_000_000)
                         if Task.isCancelled || !almacen.nubeConfirmada { return }
                         await Calendario.quitarPlanesBorrados(almacen.planes)
+                    }
+                    // Un plan sorpresa se desvela justo a su hora (PlanesSueltos.swift).
+                    .task(id: almacen.proximaRevelacion) {
+                        guard let cuando = almacen.proximaRevelacion else { return }
+                        let falta = cuando.timeIntervalSinceNow
+                        if falta > 0 {
+                            try? await Task.sleep(nanoseconds: UInt64(min(falta, 7 * 24 * 3600) * 1_000_000_000) + 500_000_000)
+                        }
+                        if Task.isCancelled { return }
+                        almacen.marcarRevelacion()
+                    }
+                    // El espacio se cierra solo en cuanto estáis los dos (Almacen.cerrarSiYaEstaisLosDos).
+                    .task(id: "\(almacen.miembros.count)|\(almacen.espacioCerrado)|\(almacen.cierreAutomaticoHecho)|\(almacen.nubeConfirmada)|\(almacen.espacioConfirmado)") {
+                        try? await Task.sleep(nanoseconds: 3_000_000_000)
+                        if Task.isCancelled { return }
+                        almacen.cerrarSiYaEstaisLosDos()
                     }
                     // Copia automática semanal (CopiaAutomatica.swift), cuando ya han llegado los datos.
                     .task(id: almacen.escapadasCargadas) {
@@ -128,7 +149,10 @@ struct RaizView: View {
         // Un día nuevo (al volver a la app otro día, a medianoche con la app abierta o al
         // cambiar de zona horaria): Próximas, el Plan y los avisos se ponen al día.
         .onChange(of: fase) { _, nueva in
-            if nueva == .active { almacen.comprobarDia() }
+            if nueva == .active {
+                almacen.comprobarDia()
+                almacen.marcarRevelacion()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             almacen.comprobarDia()

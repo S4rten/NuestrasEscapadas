@@ -79,9 +79,8 @@ enum PlanVariosDias {
     /// Borra el plan de todos sus días.
     @MainActor
     static func borrarTodos(_ a: Actividad, almacen: Almacen) {
-        for c in copias(de: a, almacen: almacen) {
-            almacen.borrar(id: c.id, de: .actividades)
-        }
+        let ids = copias(de: a, almacen: almacen).map(\.id)
+        almacen.borrarConDeshacer(ids, de: .actividades, texto: "Plan borrado de los \(ids.count) días")
     }
 }
 

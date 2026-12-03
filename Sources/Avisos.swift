@@ -24,6 +24,43 @@ enum ClaveAviso {
     static let anuario = "avisos_anuario"
 }
 
+/// Adónde lleva un aviso al tocarlo. Va en el aviso como texto («escapada|<id>|Reservas»).
+enum DestinoAviso: Equatable {
+    case anuario
+    case escapada(String, PestanaDetalle)
+    case plan(String)
+
+    var texto: String {
+        switch self {
+        case .anuario: return "anuario"
+        case .escapada(let id, let pestana): return "escapada|\(id)|\(pestana.rawValue)"
+        case .plan(let id): return "plan|\(id)"
+        }
+    }
+
+    init?(texto: String) {
+        let partes = texto.components(separatedBy: "|")
+        switch partes.first {
+        case "anuario":
+            self = .anuario
+        case "escapada":
+            guard partes.count == 3, !partes[1].isEmpty else { return nil }
+            self = .escapada(partes[1], PestanaDetalle(rawValue: partes[2]) ?? .plan)
+        case "plan":
+            guard partes.count == 2, !partes[1].isEmpty else { return nil }
+            self = .plan(partes[1])
+        default:
+            return nil
+        }
+    }
+}
+
+/// La ficha de una escapada que hay que abrir, y en qué pestaña.
+struct AperturaEscapada: Equatable {
+    let id: String
+    let pestana: PestanaDetalle
+}
+
 /// Un aviso calculado aparte (para poder probarlo): planes de un día y el anuario.
 struct AvisoCalculado: Equatable {
     let id: String
@@ -41,6 +78,19 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     @Published private(set) var permiso: UNAuthorizationStatus = .notDetermined
     /// Se ha tocado el aviso del anuario: la app abre «Vuestro año en escapadas».
     @Published var abrirAnuario = false
+    /// Se ha tocado el aviso de una escapada: se abre su ficha en esa pestaña.
+    @Published var escapadaPendiente: AperturaEscapada? = nil
+    /// Se ha tocado el aviso de un plan de un día: se abre ese plan (Próximas).
+    @Published var planPendiente: String? = nil
+
+    /// Lleva a donde dice el aviso tocado.
+    func abrir(_ destino: DestinoAviso) {
+        switch destino {
+        case .anuario: abrirAnuario = true
+        case .escapada(let id, let pestana): escapadaPendiente = AperturaEscapada(id: id, pestana: pestana)
+        case .plan(let id): planPendiente = id
+        }
+    }
 
     private let centro = UNUserNotificationCenter.current()
     private let prefijo = "escapadas."
@@ -134,7 +184,16 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
         let futuras = almacen.escapadas.filter { !$0.yaVivida }
 
+        /// Al tocarlos, los avisos de esta escapada abren su ficha en la pestaña que toca.
+        func llevarALaFicha(desde: Int, _ escapadaId: String) {
+            for i in desde..<avisos.count where avisos[i].abrir == nil {
+                avisos[i].abrir = DestinoAviso.escapada(escapadaId, Self.pestana(paraAviso: avisos[i].id)).texto
+            }
+        }
+
         for e in futuras {
+            let desde = avisos.count
+            defer { llevarALaFicha(desde: desde, e.id) }
             let oculta = e.sorpresaOculta(para: miId)
             let nombre = oculta ? "vuestro plan sorpresa 🎁" : "\(e.icono) \(e.titulo)"
             let inicio = e.fechaInicio.inicioDelDia
@@ -278,10 +337,18 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
         // Planes de un día (teatro, cine…): la víspera a las 20:00 y, el mismo día,
         // 1 h antes si tiene hora o a las 9:00 si no.
+        // Un plan sorpresa sale tapado para quien no lo ha preparado, y además le llega
+        // un aviso justo cuando se desvela.
         if activo(ClaveAviso.planesDia) {
-            for p in almacen.planes where !p.yaPasado {
+            for real in almacen.planes where !real.yaPasado {
+                let p = real.paraVer(miId: miId)
                 for aviso in Self.avisosPlan(p) {
-                    avisos.append(Aviso(id: aviso.id, fecha: aviso.fecha, titulo: aviso.titulo, cuerpo: aviso.cuerpo))
+                    avisos.append(Aviso(id: aviso.id, fecha: aviso.fecha, titulo: aviso.titulo, cuerpo: aviso.cuerpo,
+                                        abrir: DestinoAviso.plan(p.id).texto))
+                }
+                if p.tapado, let x = Self.avisoRevelacion(real) {
+                    avisos.append(Aviso(id: x.id, fecha: x.fecha, titulo: x.titulo, cuerpo: x.cuerpo,
+                                        abrir: DestinoAviso.plan(p.id).texto))
                 }
             }
         }
@@ -379,6 +446,26 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         return lista
     }
 
+    /// La pestaña de la ficha que abre cada aviso de una escapada (por cómo empieza su id).
+    nonisolated static func pestana(paraAviso id: String) -> PestanaDetalle {
+        let reservas = ["vuelo-", "tren-", "checkin-", "checkout-", "ticket-", "cocheR-", "cocheD-"]
+        if reservas.contains(where: { id.hasPrefix($0) }) { return .reservas }
+        if id.hasPrefix("maleta-") || id.hasPrefix("regalos-") { return .lista }
+        return .plan                                   // cuenta atrás y planes del día
+    }
+
+    /// «🎁 ¡Ya podéis ver el plan sorpresa!», justo cuando se desvela. No dice cuál es
+    /// (el aviso se programa mientras aún es secreto).
+    nonisolated static func avisoRevelacion(_ p: PlanSuelto) -> AvisoCalculado? {
+        guard p.esSorpresa else { return nil }
+        return AvisoCalculado(
+            id: "sorpresa-\(p.id)",
+            fecha: p.momentoRevelacion,
+            titulo: "🎁 ¡Sorpresa desvelada!",
+            cuerpo: "Ya podéis ver qué plan es. Tocad para verlo."
+        )
+    }
+
     /// «Ya está vuestro 2026 en escapadas», el 31 de diciembre de este año a las 19:00,
     /// si alguna escapada empieza este año. Nil si no hay ninguna.
     nonisolated static func avisoAnuario(escapadas: [Escapada], hoy: Date = Date()) -> AvisoCalculado? {
@@ -414,8 +501,8 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let abrir = response.notification.request.content.userInfo["abrir"] as? String
-        if abrir == "anuario" {
-            Task { @MainActor in Avisos.compartido.abrirAnuario = true }
+        if let destino = abrir.flatMap(DestinoAviso.init(texto:)) {
+            Task { @MainActor in Avisos.compartido.abrir(destino) }
         }
         completionHandler()
     }
@@ -446,7 +533,10 @@ extension Almacen {
         for p in planes {
             h.combine("p"); h.combine(p.id); h.combine(p.fecha); h.combine(p.conHora)
             h.combine(p.titulo); h.combine(p.emoji); h.combine(p.lugar); h.combine(p.notas)
+            h.combine(p.esSorpresa); h.combine(p.horasRevelarAntes); h.combine(p.pistaSorpresa)
         }
+        // Al desvelarse una sorpresa, sus avisos pasan a decir qué plan es.
+        for p in sorpresasOcultas { h.combine("s"); h.combine(p.id) }
         h.combine(checklist.filter { !$0.completado }.count)
         // Cada día nuevo se reprograman (y, al cambiar de año, entra el anuario del año nuevo).
         h.combine(dia)

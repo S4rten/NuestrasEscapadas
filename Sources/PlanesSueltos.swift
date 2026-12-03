@@ -28,11 +28,58 @@ struct PlanSuelto: Identifiable, Codable, Equatable {
     var lugarSituado: String = ""
     var creadoPorId: String = ""
     var creadoEn: Date = Date()
+    /// Plan sorpresa: la otra persona solo ve el día (y la hora) hasta unas horas antes.
+    var esSorpresa: Bool = false
+    var pistaSorpresa: String = ""
+    /// Cuántas horas antes se desvela (antes de la hora o, sin hora, del principio del día).
+    var horasRevelarAntes: Int = 3
+    /// Solo en memoria (no se guarda): es la copia tapada que ve quien no la ha preparado.
+    var tapado: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case id, titulo, emoji, fecha, conHora, lugar, notas
         case latitud, longitud, direccion, lugarSituado
         case creadoPorId, creadoEn
+        case esSorpresa, pistaSorpresa, horasRevelarAntes
+    }
+
+    /// Para elegir cuándo se desvela una sorpresa.
+    static let opcionesRevelar = [1, 2, 3, 6, 12, 24, 48]
+
+    /// Cuándo deja de ser secreto: X horas antes de la hora o, sin hora, del principio del día.
+    var momentoRevelacion: Date {
+        let base = conHora ? fecha : fecha.inicioDelDia
+        return base.addingTimeInterval(-Double(max(0, horasRevelarAntes)) * 3600)
+    }
+
+    /// La sorpresa solo se tapa a quien NO la ha preparado (y sin saber quién la hizo, no se tapa).
+    func sorpresaOculta(para miId: String, ahora: Date = Date()) -> Bool {
+        esSorpresa && !creadoPorId.isEmpty && creadoPorId != miId && ahora < momentoRevelacion
+    }
+
+    /// Lo que puede ver `miId`: el plan tal cual o, si es una sorpresa aún oculta, una copia
+    /// con el día y la hora y nada más (ni qué es, ni dónde, ni la foto).
+    func paraVer(miId: String, ahora: Date = Date()) -> PlanSuelto {
+        guard sorpresaOculta(para: miId, ahora: ahora) else { return self }
+        var p = self
+        p.titulo = "Plan sorpresa"
+        p.emoji = "🎁"
+        p.lugar = ""
+        p.notas = pistaSorpresa.recortado.isEmpty ? "" : "💡 Pista: \(pistaSorpresa.recortado)"
+        p.latitud = nil
+        p.longitud = nil
+        p.direccion = ""
+        p.lugarSituado = ""
+        p.tapado = true
+        return p
+    }
+
+    /// «Se desvela el sáb 14 dic a las 17:30».
+    var textoRevelacion: String {
+        let es = Locale(identifier: "es_ES")
+        let dia = momentoRevelacion.formatted(Date.FormatStyle(locale: es).weekday(.abbreviated).day().month(.abbreviated))
+        let hora = momentoRevelacion.formatted(Date.FormatStyle(locale: es).hour(.twoDigits(amPM: .omitted)).minute())
+        return "Se desvela el \(dia) a las \(hora)"
     }
 
     /// Emojis para elegir rápido.
@@ -108,18 +155,38 @@ extension PlanSuelto {
         lugarSituado = c.valor(.lugarSituado, "")
         creadoPorId = c.valor(.creadoPorId, "")
         creadoEn = c.valor(.creadoEn, Date())
+        esSorpresa = c.valor(.esSorpresa, false)
+        pistaSorpresa = c.valor(.pistaSorpresa, "")
+        horasRevelarAntes = c.valor(.horasRevelarAntes, 3)
+        tapado = false
     }
 }
 
 extension Almacen {
-    /// Planes de hoy en adelante, del más cercano al más lejano.
+    /// Planes de hoy en adelante, del más cercano al más lejano. Las sorpresas que aún
+    /// no se han desvelado salen tapadas para quien no las ha preparado.
     var planesProximos: [PlanSuelto] {
-        planes.filter { !$0.yaPasado }.sorted { $0.fecha < $1.fecha }
+        let ahora = revelacionPlanes
+        return planes.filter { !$0.yaPasado }
+            .sorted { $0.fecha < $1.fecha }
+            .map { $0.paraVer(miId: miIdActual, ahora: ahora) }
     }
 
     /// Planes ya pasados, del más reciente al más antiguo.
     var planesPasados: [PlanSuelto] {
         planes.filter(\.yaPasado).sorted { $0.fecha > $1.fecha }
+    }
+
+    /// La próxima sorpresa que se desvela para este iPhone (para volver a dibujar Próximas
+    /// justo en ese momento).
+    var proximaRevelacion: Date? {
+        sorpresasOcultas.map(\.momentoRevelacion).min()
+    }
+
+    /// Los planes sorpresa que este iPhone aún no puede ver.
+    var sorpresasOcultas: [PlanSuelto] {
+        let ahora = revelacionPlanes
+        return planes.filter { $0.sorpresaOculta(para: miIdActual, ahora: ahora) }
     }
 }
 
@@ -290,7 +357,10 @@ struct PortadaPlan: View {
                     .padding(emojiEnEsquina ? 16 : 0)
             }
             .overlay {
-                FotoPlan(plan: plan, ancho: anchoFoto)
+                // Una sorpresa tapada no lleva foto: solo el 🎁 (la foto daría pistas).
+                if !plan.tapado {
+                    FotoPlan(plan: plan, ancho: anchoFoto)
+                }
             }
             .clipped()
             .accessibilityHidden(true)
@@ -316,7 +386,7 @@ struct FilaPlanSuelto: View {
                     .font(.titular(.headline))
                     .foregroundStyle(Tema.tinta)
                     .lineLimit(lineas)
-                Text(plan.lugar.recortado.isEmpty ? "Plan de un día" : plan.lugar)
+                Text(plan.tapado ? plan.textoRevelacion : (plan.lugar.recortado.isEmpty ? "Plan de un día" : plan.lugar))
                     .font(.caption)
                     .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(lineas)
@@ -393,12 +463,14 @@ struct TarjetaCuentaAtrasPlan: View {
     }
 
     private var portada: some View {
-        let subtitulo: String = plan.lugar.recortado.isEmpty ? plan.textoCuando : "\(plan.lugar) · \(plan.textoCuando)"
-        return PortadaPlan(plan: plan, tamanoEmoji: 64, emojiEnEsquina: true, anchoFoto: 1280)
+        let subtitulo: String = plan.tapado
+            ? "\(plan.textoCuando) · \(plan.textoRevelacion.lowercased())"
+            : (plan.lugar.recortado.isEmpty ? plan.textoCuando : "\(plan.lugar) · \(plan.textoCuando)")
+        return PortadaPlan(plan: plan, tamanoEmoji: 64, emojiEnEsquina: !plan.tapado, anchoFoto: 1280)
                 .frame(height: min(altoPortada, 340))
                 .overlay { Tema.veloFoto }
                 .overlay(alignment: .topLeading) {
-                    Text("Foto: Wikimedia Commons")
+                    Text(plan.tapado ? "" : "Foto: Wikimedia Commons")
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.75))
                         .shadow(color: Color.black.opacity(0.4), radius: 2)
@@ -406,7 +478,7 @@ struct TarjetaCuentaAtrasPlan: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Antetitulo(texto: "Próximo plan", color: Color.white.opacity(0.9))
+                        Antetitulo(texto: plan.tapado ? "Próximo plan · sorpresa" : "Próximo plan", color: Color.white.opacity(0.9))
                         Text(plan.titulo)
                             .font(.titular(.title))
                             .foregroundStyle(Color.white)
@@ -475,6 +547,9 @@ struct FormularioPlanSuelto: View {
     /// Dónde se buscan primero los sitios (donde estáis o el último plan con sitio).
     @State private var cercaDe: CLLocationCoordinate2D? = nil
     @State private var notas: String
+    @State private var esSorpresa: Bool
+    @State private var pistaSorpresa: String
+    @State private var horasRevelarAntes: Int
     @State private var confirmarBorrado = false
     @State private var anadiendo = false
     @State private var avisoCalendario: String? = nil
@@ -495,6 +570,9 @@ struct FormularioPlanSuelto: View {
         _lugar = State(initialValue: p.lugar)
         _lugarElegido = State(initialValue: p.sitioElegido)
         _notas = State(initialValue: p.notas)
+        _esSorpresa = State(initialValue: p.esSorpresa)
+        _pistaSorpresa = State(initialValue: p.pistaSorpresa)
+        _horasRevelarAntes = State(initialValue: p.horasRevelarAntes)
     }
 
     private var listo: Bool { !titulo.recortado.isEmpty }
@@ -572,6 +650,7 @@ struct FormularioPlanSuelto: View {
                 TextField("Entradas, con quién quedáis…", text: $notas, axis: .vertical)
                     .lineLimit(2...6)
             }
+            seccionSorpresa
             seccionCalendario
             if existente != nil {
                 Section {
@@ -643,6 +722,38 @@ struct FormularioPlanSuelto: View {
         }
     }
 
+    /// Plan sorpresa: la otra persona solo ve el día y la hora (y la pista) hasta X horas antes.
+    private var seccionSorpresa: some View {
+        Section {
+            Toggle(isOn: $esSorpresa) {
+                Label("Es una sorpresa", systemImage: "gift")
+            }
+            if esSorpresa {
+                Picker("Se desvela", selection: $horasRevelarAntes) {
+                    ForEach(PlanSuelto.opcionesRevelar, id: \.self) { h in
+                        Text(textoHorasAntes(h)).tag(h)
+                    }
+                }
+                TextField("Pista (opcional): «ropa cómoda», «id con hambre»…", text: $pistaSorpresa)
+            }
+        } header: {
+            Text("Sorpresa")
+        } footer: {
+            Text(esSorpresa
+                 ? "Hasta entonces, la otra persona solo ve «🎁 Plan sorpresa», el día y la hora (y la pista). Ni qué es ni dónde: tampoco en los avisos."
+                 : "Para preparar una cena o una entrada sin que la otra persona sepa qué es hasta unas horas antes.")
+        }
+    }
+
+    private func textoHorasAntes(_ h: Int) -> String {
+        switch h {
+        case 24: return "1 día antes"
+        case 48: return "2 días antes"
+        case 1: return "1 hora antes"
+        default: return "\(h) horas antes"
+        }
+    }
+
     /// Lo que se busca en el mapa: el sitio y, si se eligió de la lista, su dirección.
     private var consultaMapa: String {
         let texto = lugar.recortado
@@ -694,9 +805,15 @@ struct FormularioPlanSuelto: View {
             p.lugarSituado = ""
         }
         p.notas = notas.recortado
+        p.esSorpresa = esSorpresa
+        p.pistaSorpresa = esSorpresa ? pistaSorpresa.recortado : ""
+        p.horasRevelarAntes = horasRevelarAntes
         if existente == nil {
             p.creadoPorId = sesion.miId
             p.creadoEn = Date()
+        } else if esSorpresa && p.creadoPorId.isEmpty {
+            // Un plan de antes (o de la web) sin autor que pasa a ser sorpresa: la prepara quien la marca.
+            p.creadoPorId = sesion.miId
         }
         return p
     }
@@ -722,7 +839,7 @@ struct FormularioPlanSuelto: View {
     }
 
     private func borrar(_ plan: PlanSuelto, quitarDelCalendario: Bool) async {
-        almacen.borrar(id: plan.id, de: .planes)
+        almacen.borrarConDeshacer(id: plan.id, de: .planes, texto: "Plan borrado")
         guard quitarDelCalendario else {
             // Si estaba en el calendario, ahí se queda (y ya no se quita solo más tarde).
             Calendario.olvidar(plan: plan.id)

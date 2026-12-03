@@ -473,7 +473,7 @@ struct DeseosView: View {
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                almacen.borrar(id: d.id, de: .deseos)
+                almacen.borrarConDeshacer(id: d.id, de: .deseos, texto: "Deseo borrado")
             } label: {
                 Label("Borrar", systemImage: "trash")
             }
@@ -529,7 +529,7 @@ struct DeseosView: View {
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                almacen.borrar(id: d.id, de: .deseos)
+                almacen.borrarConDeshacer(id: d.id, de: .deseos, texto: "Deseo borrado")
             } label: {
                 Label("Borrar", systemImage: "trash")
             }
