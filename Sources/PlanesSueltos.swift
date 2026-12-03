@@ -45,6 +45,12 @@ struct PlanSuelto: Identifiable, Codable, Equatable {
         return texto
     }
 
+    /// Días que faltan (0 = hoy; nil si ya pasó).
+    var diasHasta: Int? {
+        let dias = Calendar.current.dateComponents([.day], from: Date().inicioDelDia, to: fecha.inicioDelDia).day ?? 0
+        return dias < 0 ? nil : dias
+    }
+
     /// «Hoy», «Mañana», «En 5 días»… (nil si ya pasó).
     var cuentaAtras: String? {
         let dias = Calendar.current.dateComponents([.day], from: Date().inicioDelDia, to: fecha.inicioDelDia).day ?? 0
@@ -183,39 +189,128 @@ extension Calendario {
     }
 }
 
-// MARK: - La fila (en Próximas)
+// MARK: - Portada, fila y tarjeta grande (en Próximas, con la plantilla de las escapadas)
 
+/// La foto del plan según su emoji (FotosPlanes.swift). Debajo queda su degradado
+/// con el emoji, que es lo que se ve mientras carga o si la foto no llega.
+struct PortadaPlan: View {
+    let plan: PlanSuelto
+    var tamanoEmoji: CGFloat = 46
+    var emojiEnEsquina = false
+    /// Ancho que se pide a Commons (500 en la fila, 1280 en la tarjeta grande).
+    var anchoFoto = 500
+
+    var body: some View {
+        Rectangle()
+            .fill(Tema.degradado(para: plan.titulo))
+            .overlay(alignment: emojiEnEsquina ? .topTrailing : .center) {
+                Text(plan.emoji)
+                    .font(.system(size: tamanoEmoji))
+                    .shadow(color: Color.black.opacity(0.15), radius: 6, x: 0, y: 3)
+                    .padding(emojiEnEsquina ? 16 : 0)
+            }
+            .overlay {
+                FotoPlan(plan: plan, ancho: anchoFoto)
+            }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+/// Igual que la fila de una escapada (FilaEscapada).
 struct FilaPlanSuelto: View {
     let plan: PlanSuelto
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(plan.emoji)
-                .font(.title2)
-                .cajaEscalable(52, relativoA: .title2)
-                .background(Tema.coralSuave, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
+            PortadaPlan(plan: plan, tamanoEmoji: 28)
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(plan.titulo)
                     .font(.titular(.headline))
                     .foregroundStyle(Tema.tinta)
                     .lineLimit(1)
-                Text(plan.lugar.recortado.isEmpty ? plan.textoCuando : "\(plan.textoCuando) · \(plan.lugar)")
+                Text(plan.lugar.recortado.isEmpty ? "Plan de un día" : plan.lugar)
                     .font(.caption)
                     .foregroundStyle(Tema.tintaSuave)
                     .lineLimit(1)
+                Text(plan.textoCuando)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Tema.tintaSuave)
             }
-            Spacer(minLength: 4)
-            if let cuenta = plan.cuentaAtras {
-                Text(cuenta)
-                    .font(.caption.bold())
-                    .foregroundStyle(Tema.coral)
+            Spacer(minLength: 0)
+            if let dias = plan.diasHasta {
+                Chip(texto: dias == 0 ? "¡Hoy!" : "En \(dias) d", color: Tema.coral)
             }
         }
         .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tarjetaRevista(sombra: false)
+        .tarjetaRevista(radio: 20)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Igual que la tarjeta de la próxima escapada (TarjetaCuentaAtras), con la cuenta atrás.
+struct TarjetaCuentaAtrasPlan: View {
+    let plan: PlanSuelto
+
+    var body: some View {
+        // Sin hora, se cuenta hasta el principio del día.
+        let objetivo = plan.conHora ? plan.fecha : plan.fecha.inicioDelDia
+        let subtitulo = plan.lugar.recortado.isEmpty ? plan.textoCuando : "\(plan.lugar) · \(plan.textoCuando)"
+
+        VStack(alignment: .leading, spacing: 0) {
+            PortadaPlan(plan: plan, tamanoEmoji: 64, emojiEnEsquina: true, anchoFoto: 1280)
+                .frame(height: 210)
+                .overlay { Tema.veloFoto }
+                .overlay(alignment: .topLeading) {
+                    Text("Foto: Wikimedia Commons")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                        .shadow(color: Color.black.opacity(0.4), radius: 2)
+                        .padding(8)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Antetitulo(texto: "Próximo plan", color: Color.white.opacity(0.9))
+                        Text(plan.titulo)
+                            .font(.titular(.title))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                        Text(subtitulo)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.92))
+                            .lineLimit(1)
+                    }
+                    .padding(18)
+                    .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
+                }
+
+            TimelineView(.periodic(from: .now, by: 30)) { contexto in
+                let resto = Int(objetivo.timeIntervalSince(contexto.date))
+                if resto <= 0 {
+                    Label("¡Es hoy! A disfrutar", systemImage: "sparkles")
+                        .font(.titular(.headline))
+                        .foregroundStyle(Tema.coral)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Tema.coralSuave, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
+                } else {
+                    let dias = resto / 86400
+                    let horas = (resto % 86400) / 3600
+                    let minutos = (resto % 3600) / 60
+                    HStack(spacing: 10) {
+                        CajaContador(valor: "\(dias)", etiqueta: dias == 1 ? "Día" : "Días", destacado: true)
+                        CajaContador(valor: String(format: "%02d", horas), etiqueta: "Horas", destacado: false)
+                        CajaContador(valor: String(format: "%02d", minutos), etiqueta: "Minutos", destacado: false)
+                    }
+                }
+            }
+            .padding(18)
+        }
+        .tarjetaRevista(radio: 26)
     }
 }
 

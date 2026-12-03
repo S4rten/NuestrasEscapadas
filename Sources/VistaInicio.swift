@@ -179,30 +179,30 @@ struct ProximasView: View {
                 // ya sale como "Hoy": no se repite debajo.
                 let restantes = proximas.filter { $0.id != enCurso?.id }
                 let linea = ElementoProximo.ordenar(escapadas: restantes, planes: almacen.planesProximos)
-                let corte = linea.firstIndex { !$0.esPlan } ?? linea.count
-                // Los planes que van antes de la próxima escapada, arriba del todo.
-                let planesAntes = Array(linea[..<corte])
-                let siguientes = corte < linea.count ? Array(linea[(corte + 1)...]) : []
-                let primeraEscapada = corte < linea.count ? linea[corte].escapada : nil
-
-                if !planesAntes.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(planesAntes) { elemento in
-                            fila(elemento)
-                        }
-                    }
-                }
+                let siguientes = Array(linea.dropFirst())
 
                 TarjetaFechaEspecial { fecha in
                     nuevaConFecha = FechaParaNueva(fecha: fecha)
                 }
 
-                if let primera = primeraEscapada {
-                    NavigationLink(value: primera.id) {
-                        TarjetaCuentaAtras(escapada: primera)
-                            .origenZoom(primera.id, en: zoom)
+                // Lo primero que toca (escapada o plan de un día) va en la tarjeta grande
+                // con la cuenta atrás; lo demás, debajo y mezclado por fecha.
+                if let primero = linea.first {
+                    switch primero {
+                    case .escapada(let primera):
+                        NavigationLink(value: primera.id) {
+                            TarjetaCuentaAtras(escapada: primera)
+                                .origenZoom(primera.id, en: zoom)
+                        }
+                        .buttonStyle(.plain)
+                    case .plan(let plan):
+                        Button {
+                            planAbierto = plan
+                        } label: {
+                            TarjetaCuentaAtrasPlan(plan: plan)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
                     if !siguientes.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -215,9 +215,6 @@ struct ProximasView: View {
                             }
                         }
                     }
-                } else if !planesAntes.isEmpty {
-                    // Solo hay planes de un día: no se dice «Sin escapadas».
-                    EmptyView()
                 } else if !almacen.escapadasCargadas {
                     ProgressView("Conectando…")
                         .padding(.top, 60)
