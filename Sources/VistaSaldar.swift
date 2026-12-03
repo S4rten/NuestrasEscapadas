@@ -56,6 +56,21 @@ func textoRepartoCorto(_ porcentajePagador: Double) -> String? {
     }
 }
 
+extension PagoPareja {
+    /// El pago que deja el saldo a cero. Saldo positivo: tu pareja te debe, así que paga ella.
+    /// El importe va redondeado a céntimos.
+    static func paraSaldar(saldo: Double, miId: String, parejaId: String,
+                           escapadaId: String, fecha: Date = Date()) -> PagoPareja {
+        var pago = PagoPareja()
+        pago.escapadaId = escapadaId
+        pago.deId = saldo > 0 ? parejaId : miId
+        pago.aId = saldo > 0 ? miId : parejaId
+        pago.importe = (abs(saldo) * 100).rounded() / 100
+        pago.fecha = fecha
+        return pago
+    }
+}
+
 struct FilaSaldarCuentas: View {
     @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
@@ -89,13 +104,8 @@ struct FilaSaldarCuentas: View {
             }
             .confirmationDialog("¿Saldar cuentas?", isPresented: $confirmando, titleVisibility: .visible) {
                 Button("Sí, ya está pagado") {
-                    var pago = PagoPareja()
-                    pago.escapadaId = escapada.id
-                    // Saldo positivo: tu pareja te debe -> paga tu pareja.
-                    pago.deId = saldo > 0 ? parejaId : sesion.miId
-                    pago.aId = saldo > 0 ? sesion.miId : parejaId
-                    pago.importe = (abs(saldo) * 100).rounded() / 100
-                    pago.fecha = Date()
+                    let pago = PagoPareja.paraSaldar(saldo: saldo, miId: sesion.miId,
+                                                     parejaId: parejaId, escapadaId: escapada.id)
                     almacen.guardar(pago, en: .pagos)
                 }
                 Button("Cancelar", role: .cancel) {}

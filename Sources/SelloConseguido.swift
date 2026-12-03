@@ -58,6 +58,10 @@ struct SelloConseguidoView: View {
     let alCerrar: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var sinMovimiento
+    @Environment(\.dynamicTypeSize) private var tamanoLetra
+
+    /// Con la letra muy grande, el sello se encoge para que quepa todo.
+    private var ladoSello: CGFloat { tamanoLetra.isAccessibilitySize ? 150 : 210 }
 
     @State private var visible = false      // velo y tarjeta
     @State private var sellado = false      // el sello ya está en el papel
@@ -77,34 +81,43 @@ struct SelloConseguidoView: View {
 
             VStack(spacing: 16) {
                 Text("¡SELLO CONSEGUIDO!")
-                    .font(.system(size: 14, weight: .heavy, design: .serif))
+                    .font(.system(.subheadline, design: .serif, weight: .heavy))
                     .tracking(2.4)
                     .foregroundStyle(Tema.coral)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .opacity(textos ? 1 : 0)
+                    .accessibilityHidden(true)   // ya lo dice el aviso de VoiceOver
 
                 ZStack {
                     if impacto {
                         Circle()
                             .stroke(sello.tinta.color.opacity(0.35), lineWidth: 12)
-                            .frame(width: 170, height: 170)
+                            .frame(width: ladoSello * 0.8, height: ladoSello * 0.8)
                             .scaleEffect(onda ? 1.5 : 0.75)
                             .opacity(onda ? 0 : 0.9)
+                            .accessibilityHidden(true)
                     }
-                    VistaSello(sello: sello, lado: 210)
+                    VistaSello(sello: sello, lado: ladoSello)
                         .scaleEffect(sellado ? 1 : 2.4)
                         .rotationEffect(.degrees(sellado ? 0 : -20))
                         .opacity(sellado ? 1 : 0)
                 }
-                .frame(width: 220, height: 220)
+                .frame(width: ladoSello + 10, height: ladoSello + 10)
 
                 VStack(spacing: 4) {
                     Text(titulo)
                         .font(.titular(.title2))
                         .foregroundStyle(Tema.tinta)
                         .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
                     Text("Ya está en vuestro pasaporte")
                         .font(.subheadline)
                         .foregroundStyle(Tema.tintaSuave)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .opacity(textos ? 1 : 0)
                 .offset(y: textos ? 0 : 8)
@@ -133,8 +146,15 @@ struct SelloConseguidoView: View {
             .padding(24)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Sello conseguido: \(titulo)")
+            .accessibilityAddTraits(.isModal)
+            // Con VoiceOver, el gesto de «atrás» (dos dedos en Z) también la cierra.
+            .accessibilityAction(.escape) { cerrar() }
         }
-        .task { await animar() }
+        .task {
+            await animar()
+            let aviso: String = "¡Sello conseguido! \(titulo). Ya está en vuestro pasaporte."
+            AccessibilityNotification.Announcement(aviso).post()
+        }
     }
 
     private func animar() async {

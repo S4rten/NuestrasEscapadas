@@ -20,6 +20,21 @@ struct ResumenAno {
     var mesFavorito: String?        // «mayo»
     var sellos: [Sello]             // sin repetir, en orden de viaje
     var sellosNuevos: Int           // los que ese año entraron por primera vez en el pasaporte
+    var planes: Int = 0             // planes de un día ya pasados (solo la cifra: sin sellos ni revista)
+
+    /// Lo que lee VoiceOver de la portada (que es una imagen).
+    var textoAccesible: String {
+        func n(_ v: Int, _ uno: String, _ varios: String) -> String { "\(v) \(v == 1 ? uno : varios)" }
+        var t = "Anuario de \(ano): \(n(viajes.count, "escapada", "escapadas")), \(n(dias, "día fuera", "días fuera")), "
+            + "\(n(paises, "país", "países")) y \(n(retos, "reto", "retos"))."
+        if planes > 0 { t += " Y \(n(planes, "plan", "planes")) de un día." }
+        if !sellos.isEmpty { t += " Sellos: " + sellos.map(\.titulo).joined(separator: ", ") + "." }
+        if let mejor, let media = mejor.valoracion.media {
+            t += " La mejor: \(mejor.titulo), \(media.formatted(.number.precision(.fractionLength(1)))) estrellas."
+        }
+        if let mesFavorito { t += " El mes más viajero: \(mesFavorito)." }
+        return t
+    }
 
     /// Años con alguna escapada ya vivida, del más reciente al más antiguo.
     static func anos(_ escapadas: [Escapada]) -> [Int] {
@@ -30,7 +45,8 @@ struct ResumenAno {
 
     /// El resumen del año. `escapadas` son todas (para saber qué sellos son nuevos).
     static func calcular(ano: Int, escapadas: [Escapada],
-                         retos: (String) -> Int, gastado: (String) -> Double) -> ResumenAno {
+                         retos: (String) -> Int, gastado: (String) -> Double,
+                         planes: [PlanSuelto] = []) -> ResumenAno {
         let cal = Calendar.current
         let viajes = escapadas
             .filter { $0.yaVivida && cal.component(.year, from: $0.fechaInicio) == ano }
@@ -81,7 +97,8 @@ struct ResumenAno {
             mejor: mejor,
             mesFavorito: mes,
             sellos: sellos,
-            sellosNuevos: nuevos
+            sellosNuevos: nuevos,
+            planes: planes.filter { $0.yaPasado && cal.component(.year, from: $0.fecha) == ano }.count
         )
     }
 }
@@ -132,6 +149,15 @@ struct PortadaAno: View {
                 cifra(resumen.dias, "día fuera", "días fuera")
                 cifra(resumen.paises, "país", "países")
                 cifra(resumen.retos, "reto", "retos")
+            }
+
+            // Los planes de un día, solo como cifra (no tienen sellos ni revista).
+            if resumen.planes > 0 {
+                Text(verbatim: "y \(resumen.planes) \(resumen.planes == 1 ? "plan" : "planes") de un día 🎭")
+                    .font(.system(size: 14, weight: .semibold, design: .serif).italic())
+                    .foregroundStyle(Tema.coral)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, -4)
             }
 
             Rectangle()
@@ -269,6 +295,7 @@ struct AnoEnEscapadasView: View {
     @State private var imagen: UIImage? = nil
     @State private var pdf: URL? = nil
     @State private var preparando = true
+    @State private var resumen: ResumenAno? = nil
 
     private var escapadas: [Escapada] {
         almacen.escapadas.filter { !$0.sorpresaOculta(para: sesion.miId) }
@@ -308,7 +335,8 @@ struct AnoEnEscapadasView: View {
                                 .scaledToFit()
                                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                 .shadow(color: Color.black.opacity(0.22), radius: 14, x: 0, y: 8)
-                                .accessibilityLabel(Text(verbatim: "Anuario de \(ano)"))
+                                .accessibilityLabel(Text(verbatim: resumen?.textoAccesible ?? "Anuario de \(ano)"))
+                                .accessibilityAddTraits(.isImage)
                         } else if preparando {
                             ProgressView("Maquetando el anuario…")
                                 .frame(maxWidth: .infinity, minHeight: 320)
@@ -337,7 +365,7 @@ struct AnoEnEscapadasView: View {
                         .tint(Tema.coral)
                     }
 
-                    Text("Cuenta las escapadas ya vividas que empezaron ese año. Se crea en este iPhone y no se sube a ningún sitio.")
+                    Text("Cuenta las escapadas ya vividas que empezaron ese año y, aparte, los planes de un día. Se crea en este iPhone y no se sube a ningún sitio.")
                         .font(.caption)
                         .foregroundStyle(Tema.tintaSuave)
                         .multilineTextAlignment(.center)
@@ -360,16 +388,18 @@ struct AnoEnEscapadasView: View {
             preparando = true
             imagen = nil
             pdf = nil
-            let resumen = ResumenAno.calcular(
+            let calculado = ResumenAno.calcular(
                 ano: ano,
                 escapadas: escapadas,
                 retos: { almacen.retosDe($0).filter(\.completado).count },
-                gastado: { almacen.totalGastado($0) }
+                gastado: { almacen.totalGastado($0) },
+                planes: almacen.planes
             )
             let resultado = ExportadorRevista.crear(
-                vista: PortadaAno(resumen: resumen),
+                vista: PortadaAno(resumen: calculado),
                 nombre: "Anuario - Escapadas \(ano)"
             )
+            resumen = calculado
             imagen = resultado.imagen
             pdf = resultado.pdf
             preparando = false

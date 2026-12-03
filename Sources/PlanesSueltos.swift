@@ -163,29 +163,50 @@ extension Calendario {
     }
 
     /// Con hora: evento de 2 h con aviso 1 h antes. Sin hora: todo el día.
-    static func anadir(_ plan: PlanSuelto) async throws {
-        let store = EKEventStore()
-        let permitido = try await store.requestWriteOnlyAccessToEvents()
-        guard permitido, let calendario = store.defaultCalendarForNewEvents else { throw ErrorCalendario.sinPermiso }
-
-        let evento = EKEvent(eventStore: store)
-        evento.calendar = calendario
-        evento.title = "\(plan.emoji) \(plan.titulo)"
+    static func evento(de plan: PlanSuelto) -> EventoCalendario {
+        let lugar = plan.lugar.recortado
+        let notas = plan.notas.recortado
         if plan.conHora {
-            evento.startDate = plan.fecha
-            evento.endDate = plan.fecha.addingTimeInterval(2 * 3600)
-            evento.addAlarm(EKAlarm(relativeOffset: -3600))
-        } else {
-            evento.startDate = plan.fecha.inicioDelDia
-            evento.endDate = plan.fecha.inicioDelDia
-            evento.isAllDay = true
+            return EventoCalendario(titulo: "\(plan.emoji) \(plan.titulo)",
+                                    inicio: plan.fecha, fin: plan.fecha.addingTimeInterval(2 * 3600),
+                                    lugar: lugar, notas: notas, alarmaMinutos: 60)
         }
-        if !plan.lugar.recortado.isEmpty { evento.location = plan.lugar }
-        evento.notes = [plan.notas.recortado, "Añadido desde Nuestras Escapadas"]
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n\n")
-        try store.save(evento, span: .thisEvent, commit: true)
-        UserDefaults.standard.set(Date(), forKey: clavePlan(plan.id))
+        let dia = plan.fecha.inicioDelDia
+        return EventoCalendario(titulo: "\(plan.emoji) \(plan.titulo)", inicio: dia, fin: dia,
+                                todoElDia: true, lugar: lugar, notas: notas)
+    }
+
+    /// Lo que sale en el evento: si cambia, hay que actualizarlo.
+    static func firma(de plan: PlanSuelto) -> String {
+        let e = evento(de: plan)
+        return [e.titulo, "\(Int(e.inicio.timeIntervalSince1970))", "\(e.todoElDia)", e.lugar, e.notas]
+            .joined(separator: "|")
+    }
+
+    /// Añade el plan o, si ya estaba, cambia su evento (sin duplicarlo).
+    @discardableResult
+    static func anadir(_ plan: PlanSuelto) async throws -> ResultadoCalendario {
+        try await poner([evento(de: plan)], clave: clavePlan(plan.id), firma: firma(de: plan))
+    }
+
+    /// El evento del calendario ya no coincide con el plan (lo habéis cambiado).
+    static func desactualizado(_ plan: PlanSuelto) -> Bool {
+        guard let r = registro(clavePlan(plan.id)) else { return false }
+        return r.firma != firma(de: plan)
+    }
+
+    /// Quita el evento del plan del calendario de este iPhone.
+    static func quitar(plan id: String) async throws {
+        try await quitar(clave: clavePlan(id))
+    }
+
+    /// Si el otro cambia un plan que tú añadiste al calendario, tu evento se actualiza solo.
+    /// Solo cuando ya hay acceso completo: nunca pregunta nada por su cuenta.
+    static func sincronizar(_ planes: [PlanSuelto]) async {
+        guard accesoCompleto else { return }
+        for plan in planes where !plan.yaPasado && desactualizado(plan) {
+            _ = try? await anadir(plan)
+        }
     }
 }
 
@@ -220,6 +241,10 @@ struct PortadaPlan: View {
 /// Igual que la fila de una escapada (FilaEscapada).
 struct FilaPlanSuelto: View {
     let plan: PlanSuelto
+    @Environment(\.dynamicTypeSize) private var tamanoLetra
+
+    /// Con la letra muy grande, los textos pueden ocupar varias líneas en vez de cortarse.
+    private var lineas: Int { tamanoLetra.isAccessibilitySize ? 3 : 1 }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -231,11 +256,11 @@ struct FilaPlanSuelto: View {
                 Text(plan.titulo)
                     .font(.titular(.headline))
                     .foregroundStyle(Tema.tinta)
-                    .lineLimit(1)
+                    .lineLimit(lineas)
                 Text(plan.lugar.recortado.isEmpty ? "Plan de un día" : plan.lugar)
                     .font(.caption)
                     .foregroundStyle(Tema.tintaSuave)
-                    .lineLimit(1)
+                    .lineLimit(lineas)
                 Text(plan.textoCuando)
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(Tema.tintaSuave)
@@ -247,13 +272,53 @@ struct FilaPlanSuelto: View {
         }
         .padding(12)
         .tarjetaRevista(radio: 20)
-        .accessibilityElement(children: .combine)
+        // VoiceOver: una frase clara («En 5 d» se leería mal).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(plan.textoAccesible))
+    }
+}
+
+extension PlanSuelto {
+    /// «Plan de un día: Teatro, en Teatro Real, sábado, 12 de diciembre, a las 20:30. Faltan 5 días.»
+    var textoAccesible: String {
+        let es = Locale(identifier: "es_ES")
+        var t = "Plan de un día: \(titulo)"
+        if !lugar.recortado.isEmpty { t += ", en \(lugar.recortado)" }
+        t += ", " + fecha.formatted(Date.FormatStyle(locale: es).weekday(.wide).day().month(.wide))
+        if conHora {
+            t += ", a las " + fecha.formatted(Date.FormatStyle(locale: es).hour(.twoDigits(amPM: .omitted)).minute())
+        }
+        t += "."
+        if let dias = diasHasta {
+            switch dias {
+            case 0: t += " Es hoy."
+            case 1: t += " Es mañana."
+            default: t += " Faltan \(dias) días."
+            }
+        }
+        return t
+    }
+
+    /// La cuenta atrás para VoiceOver: «Faltan 2 días, 3 horas y 1 minuto».
+    static func textoFaltan(dias: Int, horas: Int, minutos: Int) -> String {
+        func parte(_ n: Int, _ uno: String, _ varios: String) -> String { "\(n) \(n == 1 ? uno : varios)" }
+        let partes = [
+            dias > 0 ? parte(dias, "día", "días") : nil,
+            (dias > 0 || horas > 0) ? parte(horas, "hora", "horas") : nil,
+            parte(minutos, "minuto", "minutos"),
+        ].compactMap { $0 }
+        let lista = partes.count > 1
+            ? partes.dropLast().joined(separator: ", ") + " y " + partes[partes.count - 1]
+            : partes[0]
+        return "Faltan \(lista)"
     }
 }
 
 /// Igual que la tarjeta de la próxima escapada (TarjetaCuentaAtras), con la cuenta atrás.
 struct TarjetaCuentaAtrasPlan: View {
     let plan: PlanSuelto
+    /// La foto crece con la letra grande, para que quepan el título y el sitio.
+    @ScaledMetric(relativeTo: .title) private var altoPortada: CGFloat = 210
 
     var body: some View {
         // Sin hora, se cuenta hasta el principio del día.
@@ -262,7 +327,7 @@ struct TarjetaCuentaAtrasPlan: View {
 
         VStack(alignment: .leading, spacing: 0) {
             PortadaPlan(plan: plan, tamanoEmoji: 64, emojiEnEsquina: true, anchoFoto: 1280)
-                .frame(height: 210)
+                .frame(height: min(altoPortada, 340))
                 .overlay { Tema.veloFoto }
                 .overlay(alignment: .topLeading) {
                     Text("Foto: Wikimedia Commons")
@@ -282,12 +347,14 @@ struct TarjetaCuentaAtrasPlan: View {
                         Text(subtitulo)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Color.white.opacity(0.92))
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
                     }
                     .padding(18)
                     .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
                 }
 
+            VStack(spacing: 0) {
             TimelineView(.periodic(from: .now, by: 30)) { contexto in
                 let resto = Int(objetivo.timeIntervalSince(contexto.date))
                 if resto <= 0 {
@@ -306,7 +373,12 @@ struct TarjetaCuentaAtrasPlan: View {
                         CajaContador(valor: String(format: "%02d", horas), etiqueta: "Horas", destacado: false)
                         CajaContador(valor: String(format: "%02d", minutos), etiqueta: "Minutos", destacado: false)
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(PlanSuelto.textoFaltan(dias: dias, horas: horas, minutos: minutos)))
                 }
+            }
+            // El tiempo de ese día, si tiene sitio y falta una semana o menos (TiempoPlan.swift).
+            FilaTiempoPlan(plan: plan)
             }
             .padding(18)
         }
@@ -412,7 +484,7 @@ struct FormularioPlanSuelto: View {
                     } label: {
                         HStack {
                             Label(existente.flatMap { Calendario.fechaAnadida(plan: $0.id) } == nil
-                                  ? "Añadir al calendario" : "Volver a añadir al calendario",
+                                  ? "Añadir al calendario" : "Actualizar en el calendario",
                                   systemImage: "calendar.badge.plus")
                             Spacer()
                             if anadiendo { ProgressView() }
@@ -422,7 +494,7 @@ struct FormularioPlanSuelto: View {
                     .tint(Tema.coral)
                 } footer: {
                     if let p = existente, let cuando = Calendario.fechaAnadida(plan: p.id) {
-                        Text("Ya lo añadiste el \(cuando.formatted(date: .abbreviated, time: .omitted)) desde este iPhone.")
+                        Text("Ya lo añadiste el \(cuando.formatted(date: .abbreviated, time: .omitted)) desde este iPhone. Si cambiáis algo, al guardar se cambia también en el calendario, sin repetirlo.")
                     } else {
                         Text(conHora ? "Con aviso 1 hora antes." : "Como evento de todo el día.")
                     }
@@ -446,19 +518,31 @@ struct FormularioPlanSuelto: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Guardar") {
-                        guardar()
-                        dismiss()
+                        Task { await guardarYCerrar() }
                     }
-                    .disabled(!listo)
+                    .disabled(!listo || anadiendo)
                 }
             }
             .confirmationDialog("¿Borrar este plan?", isPresented: $confirmarBorrado, titleVisibility: .visible) {
-                Button("Borrar", role: .destructive) {
-                    if let p = existente { almacen.borrar(id: p.id, de: .planes) }
-                    dismiss()
+                if let p = existente, Calendario.fechaAnadida(plan: p.id) != nil {
+                    Button("Borrar y quitar del calendario", role: .destructive) {
+                        Task { await borrar(p, quitarDelCalendario: true) }
+                    }
+                    Button("Borrar solo el plan", role: .destructive) {
+                        Task { await borrar(p, quitarDelCalendario: false) }
+                    }
+                } else {
+                    Button("Borrar", role: .destructive) {
+                        if let p = existente { Task { await borrar(p, quitarDelCalendario: false) } }
+                    }
                 }
+                Button("Cancelar", role: .cancel) {}
             } message: {
-                Text("Se borra para los dos. Si lo añadiste al calendario, allí sigue.")
+                if let p = existente, Calendario.fechaAnadida(plan: p.id) != nil {
+                    Text("Se borra para los dos. También lo añadiste al calendario de este iPhone: ¿lo quitamos de allí?")
+                } else {
+                    Text("Se borra para los dos.")
+                }
             }
             .alert(avisoCalendario ?? "", isPresented: Binding(
                 get: { avisoCalendario != nil },
@@ -487,20 +571,52 @@ struct FormularioPlanSuelto: View {
         return p
     }
 
-    private func guardar() {
-        almacen.guardar(construir(), en: .planes)
+    /// Guarda y cierra. Si el plan ya estaba en el calendario y ha cambiado, cambia también
+    /// el evento (sin duplicarlo); si iOS no deja, avisa antes de cerrar.
+    private func guardarYCerrar() async {
+        let plan = construir()
+        almacen.guardar(plan, en: .planes)
+        guard Calendario.desactualizado(plan) else {
+            dismiss()
+            return
+        }
+        anadiendo = true
+        defer { anadiendo = false }
+        do {
+            try await Calendario.anadir(plan)
+            dismiss()
+        } catch {
+            cerrarTrasAviso = true
+            avisoCalendario = "Plan guardado, pero el calendario no se ha podido cambiar. \(error.localizedDescription)"
+        }
     }
 
-    /// Guarda el plan (así no se pierde lo escrito) y lo añade al calendario.
+    private func borrar(_ plan: PlanSuelto, quitarDelCalendario: Bool) async {
+        almacen.borrar(id: plan.id, de: .planes)
+        guard quitarDelCalendario else {
+            dismiss()
+            return
+        }
+        do {
+            try await Calendario.quitar(plan: plan.id)
+            dismiss()
+        } catch {
+            cerrarTrasAviso = true
+            avisoCalendario = "Plan borrado, pero sigue en el calendario. \(error.localizedDescription)"
+        }
+    }
+
+    /// Guarda el plan (así no se pierde lo escrito) y lo añade al calendario
+    /// (o cambia el evento que ya había, sin duplicarlo).
     private func anadirAlCalendario() async {
         let plan = construir()
         almacen.guardar(plan, en: .planes)
         anadiendo = true
         defer { anadiendo = false }
         do {
-            try await Calendario.anadir(plan)
+            let r = try await Calendario.anadir(plan)
             cerrarTrasAviso = true
-            avisoCalendario = "Añadido al calendario y guardado"
+            avisoCalendario = r.actualizado ? "Actualizado en el calendario y guardado" : "Añadido al calendario y guardado"
         } catch {
             cerrarTrasAviso = false
             avisoCalendario = error.localizedDescription

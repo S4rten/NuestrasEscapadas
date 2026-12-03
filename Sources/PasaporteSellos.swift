@@ -123,6 +123,26 @@ struct PasaporteSellosView: View {
                 .font(.caption)
                 .foregroundStyle(Tema.tintaSuave)
         }
+        // VoiceOver: todo el resumen en una frase.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(Self.textoResumen(sellos: lista.count, paises: paises,
+                                                    deCatalogo: deCatalogo, total: total)))
+    }
+
+    static func textoResumen(sellos: Int, paises: Int, deCatalogo: Int, total: Int) -> String {
+        var t = sellos == 1 ? "1 sello" : "\(sellos) sellos"
+        if paises > 0 { t += paises == 1 ? " de 1 país" : " de \(paises) países" }
+        return t + ". \(deCatalogo) de \(total) ciudades del catálogo."
+    }
+
+    /// Lo que lee VoiceOver de un sello del pasaporte (el «×2» no se ve dentro del dibujo).
+    static func textoSello(_ s: SelloPasaporte) -> String {
+        var t = s.sello.descripcion
+        if s.veces > 1 {
+            let viajes = s.escapadas.map { "\($0.titulo) \(CatalogoSellos.ano($0.fechaInicio))" }
+            t += ". Conseguido \(s.veces) veces: " + viajes.joined(separator: ", ")
+        }
+        return t
     }
 
     /// La página del pasaporte: tocar un sello abre su viaje; mantenerlo pulsado, volver a sellarlo.
@@ -141,9 +161,18 @@ struct PasaporteSellosView: View {
                                     .background(Capsule().fill(s.sello.tinta.color))
                             }
                         }
+                        // Una sola frase para VoiceOver, con el «×2» y los viajes.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(Self.textoSello(s)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Abre la escapada")
+                // El menú de mantener pulsado, también con VoiceOver (desliza arriba o abajo).
+                .accessibilityAction(named: "Volver a sellar") {
+                    sinAnimacion {
+                        repitiendo = SelloAnimado(id: s.id, sello: s.sello, titulo: s.escapadas.last?.titulo ?? s.sello.titulo)
+                    }
+                }
                 .contextMenu {
                     Button {
                         sinAnimacion {
@@ -190,6 +219,7 @@ struct PasaporteSellosView: View {
                     }
                 }
                 .tint(Tema.coral)
+                .accessibilityValue(verFaltan ? "Abierto" : "Cerrado")
 
                 if verFaltan {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 4)], spacing: 6) {

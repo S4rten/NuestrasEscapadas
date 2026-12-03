@@ -47,6 +47,8 @@ struct RaizView: View {
     @EnvironmentObject var divisas: ServicioDivisas
     /// Enlaces que llegan desde el atajo «Guardar en Escapadas» (CompartirAtajo.swift).
     @ObservedObject private var enlaces = EnlaceCompartido.compartido
+    /// Para abrir el anuario al tocar su aviso del 31 de diciembre.
+    @ObservedObject private var avisos = Avisos.compartido
     let firebaseListo: Bool
 
     var body: some View {
@@ -68,6 +70,8 @@ struct RaizView: View {
                         try? await Task.sleep(nanoseconds: 1_500_000_000)
                         if Task.isCancelled || !almacen.escapadasCargadas { return }
                         await Avisos.compartido.reprogramar(almacen: almacen, miId: sesion.miId)
+                        // Si el otro ha cambiado un plan que tenías en el calendario, se actualiza.
+                        await Calendario.sincronizar(almacen.planes)
                     }
                     // Copia automática semanal (CopiaAutomatica.swift), cuando ya han llegado los datos.
                     .task(id: almacen.escapadasCargadas) {
@@ -84,6 +88,17 @@ struct RaizView: View {
                     // Compartido desde TikTok, Instagram o Maps con el atajo (CompartirAtajo.swift).
                     .sheet(item: $enlaces.pendiente) { t in
                         GuardarEnlaceCompartidoView(texto: t.texto)
+                    }
+                    // «Ya está vuestro año en escapadas» (aviso del 31 de diciembre, Avisos.swift).
+                    .sheet(isPresented: $avisos.abrirAnuario) {
+                        NavigationStack {
+                            AnoEnEscapadasView()
+                                .toolbar {
+                                    ToolbarItem(placement: .confirmationAction) {
+                                        Button("Listo") { avisos.abrirAnuario = false }
+                                    }
+                                }
+                        }
                     }
             }
         }

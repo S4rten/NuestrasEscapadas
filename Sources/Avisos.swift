@@ -18,6 +18,20 @@ enum ClaveAviso {
     static let fechas = "avisos_fechas"
     static let maleta = "avisos_maleta"
     static let regalos = "avisos_regalos"
+    /// Planes de un día (PlanesSueltos.swift): la víspera y 1 h antes.
+    static let planesDia = "avisos_planes_dia"
+    /// El anuario («Vuestro año en escapadas») el 31 de diciembre.
+    static let anuario = "avisos_anuario"
+}
+
+/// Un aviso calculado aparte (para poder probarlo): planes de un día y el anuario.
+struct AvisoCalculado: Equatable {
+    let id: String
+    let fecha: Date
+    let titulo: String
+    let cuerpo: String
+    /// Qué abrir al tocarlo («anuario»).
+    var abrir: String? = nil
 }
 
 @MainActor
@@ -25,6 +39,8 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     static let compartido = Avisos()
 
     @Published private(set) var permiso: UNAuthorizationStatus = .notDetermined
+    /// Se ha tocado el aviso del anuario: la app abre «Vuestro año en escapadas».
+    @Published var abrirAnuario = false
 
     private let centro = UNUserNotificationCenter.current()
     private let prefijo = "escapadas."
@@ -70,6 +86,7 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         let fecha: Date
         let titulo: String
         let cuerpo: String
+        var abrir: String? = nil
     }
 
     /// Borra los avisos de la app y vuelve a programarlos con los datos actuales.
@@ -92,6 +109,7 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             contenido.title = aviso.titulo
             contenido.body = aviso.cuerpo
             contenido.sound = .default
+            if let abrir = aviso.abrir { contenido.userInfo = ["abrir": abrir] }
             let partes = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: aviso.fecha)
             let disparador = UNCalendarNotificationTrigger(dateMatching: partes, repeats: false)
             let peticion = UNNotificationRequest(identifier: prefijo + aviso.id, content: contenido, trigger: disparador)
@@ -250,6 +268,24 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             }
         }
 
+        // Planes de un día (teatro, cine…): la víspera a las 20:00 y, el mismo día,
+        // 1 h antes si tiene hora o a las 9:00 si no.
+        if activo(ClaveAviso.planesDia) {
+            for p in almacen.planes where !p.yaPasado {
+                for aviso in Self.avisosPlan(p) {
+                    avisos.append(Aviso(id: aviso.id, fecha: aviso.fecha, titulo: aviso.titulo, cuerpo: aviso.cuerpo))
+                }
+            }
+        }
+
+        // El anuario: el 31 de diciembre a las 19:00, si ese año ha habido alguna escapada.
+        if activo(ClaveAviso.anuario) {
+            let visibles = almacen.escapadas.filter { !$0.sorpresaOculta(para: miId) }
+            if let x = Self.avisoAnuario(escapadas: visibles) {
+                avisos.append(Aviso(id: x.id, fecha: x.fecha, titulo: x.titulo, cuerpo: x.cuerpo, abrir: x.abrir))
+            }
+        }
+
         // Fechas especiales
         if activo(ClaveAviso.fechas) {
             for f in almacen.fechasEspeciales {
@@ -302,6 +338,57 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         return avisos
     }
 
+    /// Los avisos de un plan de un día (aparte para poder probarlos).
+    nonisolated static func avisosPlan(_ p: PlanSuelto) -> [AvisoCalculado] {
+        let cal = Calendar.current
+        let dia = p.fecha.inicioDelDia
+        let nombre = "\(p.emoji) \(p.titulo)"
+        let hora = p.fecha.formatted(date: .omitted, time: .shortened)
+        let lugar = p.lugar.recortado
+        let donde = lugar.isEmpty ? "" : " en \(lugar)"
+        let vispera = cal.date(bySettingHour: 20, minute: 0, second: 0, of: dia.sumando(dias: -1)) ?? dia
+        var lista = [AvisoCalculado(
+            id: "suelto1-\(p.id)",
+            fecha: vispera,
+            titulo: "Mañana: \(nombre)",
+            cuerpo: p.conHora ? "A las \(hora)\(donde). ¡Que lo disfrutéis!" : "Mañana toca plan\(donde). ¡Que lo disfrutéis!"
+        )]
+        if p.conHora {
+            lista.append(AvisoCalculado(
+                id: "suelto0-\(p.id)",
+                fecha: p.fecha.addingTimeInterval(-3600),
+                titulo: "\(nombre) en 1 h",
+                cuerpo: "A las \(hora)\(donde)."
+            ))
+        } else {
+            lista.append(AvisoCalculado(
+                id: "suelto0-\(p.id)",
+                fecha: cal.date(bySettingHour: 9, minute: 0, second: 0, of: dia) ?? dia,
+                titulo: "Hoy: \(nombre)",
+                cuerpo: "¡Hoy toca plan\(donde)! A disfrutar."
+            ))
+        }
+        return lista
+    }
+
+    /// «Ya está vuestro 2026 en escapadas», el 31 de diciembre de este año a las 19:00,
+    /// si alguna escapada empieza este año. Nil si no hay ninguna.
+    nonisolated static func avisoAnuario(escapadas: [Escapada], hoy: Date = Date()) -> AvisoCalculado? {
+        let cal = Calendar.current
+        let ano = cal.component(.year, from: hoy)
+        let delAno = escapadas.filter { cal.component(.year, from: $0.fechaInicio) == ano }
+        guard !delAno.isEmpty,
+              let fecha = cal.date(from: DateComponents(year: ano, month: 12, day: 31, hour: 19)) else { return nil }
+        let n = delAno.count
+        return AvisoCalculado(
+            id: "anuario-\(ano)",
+            fecha: fecha,
+            titulo: "📖 Ya está vuestro \(ano) en escapadas",
+            cuerpo: "\(n) \(n == 1 ? "escapada" : "escapadas") este año. Tocad para ver vuestro anuario y compartirlo.",
+            abrir: "anuario"
+        )
+    }
+
     // MARK: Delegado (avisos también con la app abierta)
 
     nonisolated func userNotificationCenter(
@@ -310,6 +397,19 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .list, .sound])
+    }
+
+    /// Al tocar un aviso: el del anuario abre «Vuestro año en escapadas».
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let abrir = response.notification.request.content.userInfo["abrir"] as? String
+        if abrir == "anuario" {
+            Task { @MainActor in Avisos.compartido.abrirAnuario = true }
+        }
+        completionHandler()
     }
 }
 
@@ -335,7 +435,13 @@ extension Almacen {
             h.combine(a.completada); h.combine(a.dia)
         }
         for f in fechasEspeciales { h.combine("f"); h.combine(f.id); h.combine(f.fecha); h.combine(f.titulo) }
+        for p in planes {
+            h.combine("p"); h.combine(p.id); h.combine(p.fecha); h.combine(p.conHora)
+            h.combine(p.titulo); h.combine(p.emoji); h.combine(p.lugar); h.combine(p.notas)
+        }
         h.combine(checklist.filter { !$0.completado }.count)
+        // Al cambiar de año se programa el anuario del año nuevo.
+        h.combine(Calendar.current.component(.year, from: Date()))
         for r in regalos { h.combine("r"); h.combine(r.id); h.combine(r.comprado); h.combine(r.paraQuien) }
         for c in coches {
             h.combine("c"); h.combine(c.id); h.combine(c.recogida); h.combine(c.devolucion)
@@ -358,6 +464,8 @@ struct SeccionAjustesAvisos: View {
     @AppStorage(ClaveAviso.fechas) private var fechas = true
     @AppStorage(ClaveAviso.maleta) private var maleta = true
     @AppStorage(ClaveAviso.regalos) private var regalos = true
+    @AppStorage(ClaveAviso.planesDia) private var planesDia = true
+    @AppStorage(ClaveAviso.anuario) private var anuario = true
 
     var body: some View {
         Section {
@@ -377,16 +485,18 @@ struct SeccionAjustesAvisos: View {
                 Toggle("⏳ Cuenta atrás (7 días y 1 día antes)", isOn: $cuentaAtras)
                 Toggle("✈️ Vuelos, trenes, check-in y entradas", isOn: $reservas)
                 Toggle("📍 Planes del día", isOn: $planes)
+                Toggle("🎭 Planes de un día (la víspera y 1 h antes)", isOn: $planesDia)
                 Toggle("🧳 Maleta pendiente", isOn: $maleta)
                 Toggle("🎁 Regalos sin comprar", isOn: $regalos)
                 Toggle("💝 Fechas especiales", isOn: $fechas)
+                Toggle("📖 Vuestro año en escapadas (31 de diciembre)", isOn: $anuario)
             }
         } header: {
             Text("Avisos")
         } footer: {
             Text("Cada uno elige sus avisos en su iPhone. Nunca destapan el destino de una sorpresa.")
         }
-        .onChange(of: [activados, cuentaAtras, reservas, planes, fechas, maleta, regalos]) { _, _ in
+        .onChange(of: [activados, cuentaAtras, reservas, planes, fechas, maleta, regalos, planesDia, anuario]) { _, _ in
             Task { await avisos.reprogramar(almacen: almacen, miId: sesion.miId) }
         }
         .task { await avisos.actualizarPermiso() }

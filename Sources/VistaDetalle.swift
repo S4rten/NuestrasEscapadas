@@ -236,10 +236,10 @@ struct DetalleEscapadaView: View {
             Text("Se borrarán las reservas con sus billetes, gastos, listas, retos con sus fotos y recuerdos de este viaje en los dos iPhones.")
         }
         .confirmationDialog("Ya la añadiste al Calendario", isPresented: $confirmandoCalendario, titleVisibility: .visible) {
-            Button("Añadir otra vez") { anadirAlCalendario(e) }
+            Button("Actualizar en el calendario") { anadirAlCalendario(e) }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text("Se añadió el \(Calendario.fechaAnadida(e.id)?.formatted(date: .abbreviated, time: .shortened) ?? "—"). Si vuelves a añadirla, los eventos saldrán repetidos (borra antes los antiguos si has cambiado algo).")
+            Text("Se añadió el \(Calendario.fechaAnadida(e.id)?.formatted(date: .abbreviated, time: .shortened) ?? "—"). Se quitan los eventos de entonces y se ponen los de ahora, sin repetidos. iOS os pedirá acceso completo al calendario para poder cambiarlos.")
         }
         .alert("Calendario", isPresented: Binding(
             get: { mensajeCalendario != nil },
@@ -279,8 +279,12 @@ struct DetalleEscapadaView: View {
     private func anadirAlCalendario(_ e: Escapada) {
         Task {
             do {
-                let n = try await Calendario.anadir(e, almacen: almacen)
-                mensajeCalendario = "Añadidos \(n) \(n == 1 ? "evento" : "eventos") a tu calendario, con avisos antes de vuelos, trenes y planes."
+                let r = try await Calendario.anadir(e, almacen: almacen)
+                let n = r.anadidos
+                let eventos = "\(n) \(n == 1 ? "evento" : "eventos")"
+                mensajeCalendario = r.actualizado
+                    ? "Calendario actualizado: \(eventos), sin repetidos, con avisos antes de vuelos, trenes y planes."
+                    : "Añadidos \(eventos) a tu calendario, con avisos antes de vuelos, trenes y planes."
             } catch {
                 mensajeCalendario = error.localizedDescription
             }
