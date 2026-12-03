@@ -81,7 +81,8 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
     // MARK: Programación
 
-    private struct Aviso {
+    /// (No es privado para poder probarlo.)
+    struct Aviso {
         let id: String
         let fecha: Date
         let titulo: String
@@ -96,13 +97,19 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         centro.removePendingNotificationRequests(withIdentifiers: nuestros)
 
         guard activo(ClaveAviso.activados) else { return }
-        guard await pedirPermiso() else { return }
 
         let ahora = Date()
         let lista = construirAvisos(almacen: almacen, miId: miId)
             .filter { $0.fecha > ahora }
             .sorted { $0.fecha < $1.fecha }
             .prefix(maximo)
+        // El permiso se pide en el momento justo: cuando ya hay algo que avisar (al crear
+        // el primer viaje, plan o fecha especial), no nada más abrir la app.
+        guard !lista.isEmpty else {
+            await actualizarPermiso()
+            return
+        }
+        guard await pedirPermiso() else { return }
 
         for aviso in lista {
             let contenido = UNMutableNotificationContent()
@@ -117,7 +124,8 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
     }
 
-    private func construirAvisos(almacen: Almacen, miId: String) -> [Aviso] {
+    /// Todos los avisos que tocan con los datos actuales (sin filtrar los ya pasados).
+    func construirAvisos(almacen: Almacen, miId: String) -> [Aviso] {
         var avisos: [Aviso] = []
         let cal = Calendar.current
         func a(_ dia: Date, hora: Int, minuto: Int = 0) -> Date {

@@ -50,6 +50,10 @@ struct DiagnosticoView: View {
             fila("Internet", red.hayConexion ? "Hay conexión" : "Sin conexión", mal: !red.hayConexion)
             fila("Respuesta de la nube", textoRespuesta, mal: !almacen.nubeConfirmada)
             fila("Cambios sin subir", textoPendientes, mal: almacen.subidaAtascada)
+            fila("Datos que no se pueden leer", textoIlegibles, mal: almacen.totalIlegibles > 0)
+            if almacen.totalIlegibles > 0 {
+                aviso("Hay cosas en la nube que este iPhone no sabe leer, así que no salen en la app. Suele pasar si el otro iPhone tiene una versión más nueva: instalad la misma en los dos. No se borra nada.")
+            }
         } header: {
             Text("Nube")
         } footer: {
@@ -61,6 +65,10 @@ struct DiagnosticoView: View {
         if almacen.nubeConfirmada { return "Al día" }
         if let desde = almacen.sinConfirmarDesde { return "Sin respuesta desde \(cuando(desde))" }
         return "Sin respuesta"
+    }
+
+    private var textoIlegibles: String {
+        Almacen.textoIlegibles(almacen.documentosIlegibles)
     }
 
     private var textoPendientes: String {

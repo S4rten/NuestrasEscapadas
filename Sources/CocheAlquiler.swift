@@ -174,7 +174,7 @@ extension CocheAlquiler {
 
 extension Almacen {
     func cochesDe(_ id: String) -> [CocheAlquiler] {
-        coches.filter { $0.escapadaId == id }.sorted { $0.recogida < $1.recogida }
+        agrupado(.coches, coches, por: { $0.escapadaId }, orden: { $0.recogida < $1.recogida })[id] ?? []
     }
 
     /// Recogida y devolución de los coches de un día (para la línea del tiempo, VistaHoy.swift).

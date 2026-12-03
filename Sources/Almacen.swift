@@ -15,6 +15,9 @@ import FirebaseFirestore
 //    nuevos), no se vuelve a leer ni a redibujar nada.
 //  · Al cambiar un documento solo se vuelve a leer ese documento; los demás
 //    se reutilizan tal cual.
+//  · `vuelosDe`, `gastosDe`… agrupan cada colección por escapada una sola vez
+//    por cada cambio de la nube (no en cada redibujado).
+//  · Las fotos de los retos en memoria tienen tope (`topeFotosEnMemoria`).
 // ============================================================================
 
 enum EstadoNube: Equatable {
@@ -209,7 +212,38 @@ final class Almacen {
         }
     }
     /// Fotos de retos ya descargadas, por `Reto.claveFoto`. Solo se bajan cuando se ven.
+    /// Como mucho `topeFotosEnMemoria` bytes: se sueltan primero las que hace más que no se ven.
     private(set) var fotosDescargadas: [String: Data] = [:]
+    /// Unos 40 MB (las fotos de los retos pesan menos de 1 MB cada una).
+    nonisolated static let topeFotosEnMemoria = 40 * 1024 * 1024
+    /// Claves de `fotosDescargadas`, de la que hace más que no se ve a la última.
+    @ObservationIgnored private var ordenFotos: [String] = []
+    /// Cada colección agrupada por escapada (y ya ordenada). Se hace una sola vez
+    /// por cada cambio que llega de la nube, no cada vez que se dibuja algo.
+    @ObservationIgnored private var agrupados: [Coleccion: Any] = [:]
+    /// Documentos de la nube que este iPhone no ha podido leer, por colección (por ejemplo,
+    /// si los escribió una versión más nueva de la app). Salen en Ajustes › Diagnóstico.
+    private(set) var documentosIlegibles: [Coleccion: Int] = [:]
+
+    /// Solo se cambia si cambia la cifra (cada cambio redibuja Diagnóstico).
+    private func anotarIlegibles(_ n: Int, en coleccion: Coleccion) {
+        let antes = documentosIlegibles[coleccion] ?? 0
+        guard n != antes else { return }
+        documentosIlegibles[coleccion] = n > 0 ? n : nil
+    }
+
+    /// Total de documentos que no se han podido leer.
+    var totalIlegibles: Int { documentosIlegibles.values.reduce(0, +) }
+
+    /// «Ninguno» o, por ejemplo, «3 (gastos: 2, planes: 1)».
+    nonisolated static func textoIlegibles(_ porColeccion: [Coleccion: Int]) -> String {
+        let total = porColeccion.values.reduce(0, +)
+        guard total > 0 else { return "Ninguno" }
+        let partes = porColeccion.filter { $0.value > 0 }
+            .sorted { $0.key.rawValue < $1.key.rawValue }
+            .map { "\($0.key.rawValue): \($0.value)" }
+        return "\(total) (" + partes.joined(separator: ", ") + ")"
+    }
     /// Fotos de retos que ya no están en la nube (se borraron para liberar espacio,
     /// tras guardarlas en una copia): así no se quedan «cargando» para siempre.
     private(set) var fotosSinDatos: Set<String> = []
@@ -492,28 +526,7 @@ final class Almacen {
         registrarMiembro(id: miId, nombre: miNombre)
         escucharEspacio(base)
 
-        escuchar(.escapadas, en: base, destino: \Almacen.escapadas)
-        escuchar(.vuelos, en: base, destino: \Almacen.vuelos)
-        escuchar(.trenes, en: base, destino: \Almacen.trenes)
-        escuchar(.alojamientos, en: base, destino: \Almacen.alojamientos)
-        escuchar(.gastos, en: base, destino: \Almacen.gastos)
-        escuchar(.checklist, en: base, destino: \Almacen.checklist)
-        escuchar(.actividades, en: base, destino: \Almacen.actividades)
-        escuchar(.ideas, en: base, destino: \Almacen.ideas)
-        escuchar(.retos, en: base, destino: \Almacen.retos)
-        escuchar(.pagos, en: base, destino: \Almacen.pagos)
-        escuchar(.fechasEspeciales, en: base, destino: \Almacen.fechasEspeciales)
-        escuchar(.deseos, en: base, destino: \Almacen.deseos)
-        escuchar(.accesos, en: base, destino: \Almacen.accesos)
-        escuchar(.novedades, en: base, destino: \Almacen.novedades)
-        escuchar(.billetes, en: base, destino: \Almacen.billetes)
-        escuchar(.opciones, en: base, destino: \Almacen.opciones)
-        escuchar(.huchas, en: base, destino: \Almacen.huchas)
-        escuchar(.aportaciones, en: base, destino: \Almacen.aportaciones)
-        escuchar(.entradas, en: base, destino: \Almacen.entradas)
-        escuchar(.regalos, en: base, destino: \Almacen.regalos)
-        escuchar(.coches, en: base, destino: \Almacen.coches)
-        escuchar(.planes, en: base, destino: \Almacen.planes)
+        for t in Almacen.tabla { t.escuchar(self, base) }
         escucharMiembros(en: base)
         // iPhones que piden entrar con el espacio cerrado (PedirEntrada.swift).
         escucharSolicitudes(en: base)
@@ -527,28 +540,8 @@ final class Almacen {
         for l in listeners { l.remove() }
         listeners.removeAll()
         codigo = ""
-        escapadas = []
-        vuelos = []
-        trenes = []
-        alojamientos = []
-        gastos = []
-        checklist = []
-        actividades = []
-        ideas = []
-        retos = []
-        pagos = []
-        fechasEspeciales = []
-        deseos = []
-        accesos = []
-        novedades = []
-        billetes = []
-        opciones = []
-        huchas = []
-        aportaciones = []
-        entradas = []
-        regalos = []
-        coches = []
-        planes = []
+        for t in Almacen.tabla { t.vaciar(self) }
+        documentosIlegibles = [:]
         solicitudes = []
         accesoDenegado = false
         billetesDescargados = [:]
@@ -569,12 +562,94 @@ final class Almacen {
         if nubeConfirmada { nubeConfirmada = false }
         if nubeSinRespuesta { nubeSinRespuesta = false }
         fotosDescargadas = [:]
+        ordenFotos = []
+        agrupados = [:]
         fotosSinDatos = []
         fotosEnDescarga = []
         miembros = []
         escapadasCargadas = false
         estado = .desconectado
     }
+
+    // MARK: Tabla de colecciones
+    // Cada colección con lista en el almacén va aquí UNA vez. De esta tabla salen: escuchar
+    // la nube, vaciar al desconectar, `existe` y qué se borra con una escapada. Para una
+    // colección nueva: su `case` en Coleccion, su lista arriba, una línea aquí y sus campos
+    // en CopiaSeguridad (hay una prueba que avisa si se olvida algo).
+
+    struct EntradaTabla {
+        let coleccion: Coleccion
+        let escuchar: @MainActor (Almacen, DocumentReference) -> Void
+        let vaciar: @MainActor (Almacen) -> Void
+        let contiene: @MainActor (Almacen, String) -> Bool
+        /// IDs de lo que cuelga de una escapada (nil: no se borra con la escapada).
+        let idsDeEscapada: (@MainActor (Almacen, String) -> [String])?
+        /// Colección con la imagen aparte, con el mismo ID (fotos de retos, billetes).
+        let datosAparte: Coleccion?
+        /// Solo para las pruebas: pone la lista sin pasar por la nube. false si no es del tipo.
+        let poner: @MainActor (Almacen, Any) -> Bool
+    }
+
+    /// Solo para las pruebas: pone los datos de una colección como si hubieran llegado de la nube.
+    @discardableResult
+    func ponerParaPruebas(_ lista: Any, en coleccion: Coleccion) -> Bool {
+        Almacen.tabla.first { $0.coleccion == coleccion }?.poner(self, lista) ?? false
+    }
+
+    private static func entrada<T: Decodable & Identifiable>(
+        _ coleccion: Coleccion,
+        _ lista: ReferenceWritableKeyPath<Almacen, [T]>,
+        escapada: KeyPath<T, String>? = nil,
+        datosAparte: Coleccion? = nil
+    ) -> EntradaTabla where T.ID == String {
+        var deEscapada: (@MainActor (Almacen, String) -> [String])? = nil
+        if let escapada {
+            deEscapada = { a, id in a[keyPath: lista].filter { $0[keyPath: escapada] == id }.map(\.id) }
+        }
+        return EntradaTabla(
+            coleccion: coleccion,
+            escuchar: { a, base in a.escuchar(coleccion, en: base, destino: lista) },
+            vaciar: { a in a[keyPath: lista] = [] },
+            contiene: { a, id in a[keyPath: lista].contains { $0.id == id } },
+            idsDeEscapada: deEscapada,
+            datosAparte: datosAparte,
+            poner: { a, valor in
+                guard let nueva = valor as? [T] else { return false }
+                a.agrupados[coleccion] = nil
+                a[keyPath: lista] = nueva
+                return true
+            }
+        )
+    }
+
+    /// Todas las colecciones con lista, en el orden en que se escuchan.
+    static var tabla: [EntradaTabla] { [
+        entrada(.escapadas, \Almacen.escapadas),
+        entrada(.vuelos, \Almacen.vuelos, escapada: \Vuelo.escapadaId),
+        entrada(.trenes, \Almacen.trenes, escapada: \TrenViaje.escapadaId),
+        entrada(.alojamientos, \Almacen.alojamientos, escapada: \Alojamiento.escapadaId),
+        entrada(.gastos, \Almacen.gastos, escapada: \Gasto.escapadaId),
+        entrada(.checklist, \Almacen.checklist, escapada: \ItemChecklist.escapadaId),
+        entrada(.actividades, \Almacen.actividades, escapada: \Actividad.escapadaId),
+        entrada(.ideas, \Almacen.ideas, escapada: \Idea.escapadaId),
+        entrada(.retos, \Almacen.retos, escapada: \Reto.escapadaId, datosAparte: .fotos),
+        entrada(.pagos, \Almacen.pagos, escapada: \PagoPareja.escapadaId),
+        entrada(.fechasEspeciales, \Almacen.fechasEspeciales),
+        entrada(.deseos, \Almacen.deseos),
+        entrada(.accesos, \Almacen.accesos),
+        entrada(.novedades, \Almacen.novedades),
+        entrada(.billetes, \Almacen.billetes, escapada: \Billete.escapadaId, datosAparte: .billetesDatos),
+        entrada(.opciones, \Almacen.opciones, escapada: \Opcion.escapadaId),
+        entrada(.huchas, \Almacen.huchas),
+        entrada(.aportaciones, \Almacen.aportaciones),
+        entrada(.entradas, \Almacen.entradas, escapada: \Entrada.escapadaId),
+        entrada(.regalos, \Almacen.regalos, escapada: \Regalo.escapadaId),
+        entrada(.coches, \Almacen.coches, escapada: \CocheAlquiler.escapadaId),
+        entrada(.planes, \Almacen.planes)
+    ] }
+
+    /// Colecciones que no tienen lista propia: son las imágenes, con el ID de su reto o billete.
+    static let coleccionesDeImagenes: Set<Coleccion> = [.fotos, .billetesDatos]
 
     private func escuchar<T: Decodable>(
         _ coleccion: Coleccion,
@@ -610,6 +685,7 @@ final class Almacen {
                 let anteriores = self.leidos[coleccion] ?? [:]
                 var leidosAhora: [String: Any] = [:]
                 var elementos: [T] = []
+                var ilegibles = 0
                 elementos.reserveCapacity(snapshot.documents.count)
                 for documento in snapshot.documents {
                     let docId = documento.documentID
@@ -623,10 +699,13 @@ final class Almacen {
                         elementos.append(valor)
                         leidosAhora[docId] = valor
                     } catch {
+                        ilegibles += 1
                         print("No se pudo leer un documento de \(coleccion.rawValue): \(error)")
                     }
                 }
+                self.anotarIlegibles(ilegibles, en: coleccion)
                 self.leidos[coleccion] = leidosAhora
+                self.agrupados[coleccion] = nil          // se vuelve a agrupar la próxima vez que se pida
                 self[keyPath: destino] = elementos
                 self.marcarEnVivo(coleccion)
                 if coleccion == .novedades { self.limpiarNovedadesAntiguas() }
@@ -727,44 +806,62 @@ final class Almacen {
         escapadas.first(where: { $0.id == id })
     }
 
+    /// La lista de una colección agrupada por escapada (u otra clave) y ya ordenada.
+    /// Se calcula la primera vez que se pide tras cada cambio de la nube y luego se reutiliza.
+    /// `lista` se lee siempre (también si ya estaba agrupada): así cada pantalla se sigue
+    /// redibujando cuando cambia esa colección.
+    func agrupado<T>(_ coleccion: Coleccion, _ lista: [T], por clave: (T) -> String,
+                     orden: (T, T) -> Bool) -> [String: [T]] {
+        if let hecho = agrupados[coleccion] as? [String: [T]] { return hecho }
+        let hecho = Almacen.agrupar(lista, por: clave, orden: orden)
+        agrupados[coleccion] = hecho
+        return hecho
+    }
+
+    /// Lo mismo que `filter` + `sorted` para cada clave, pero de una vez para todas.
+    nonisolated static func agrupar<T>(_ lista: [T], por clave: (T) -> String,
+                                       orden: (T, T) -> Bool) -> [String: [T]] {
+        Dictionary(grouping: lista, by: clave).mapValues { $0.sorted(by: orden) }
+    }
+
     func vuelosDe(_ id: String) -> [Vuelo] {
-        vuelos.filter { $0.escapadaId == id }.sorted { $0.fechaHoraSalida < $1.fechaHoraSalida }
+        agrupado(.vuelos, vuelos, por: { $0.escapadaId }, orden: { $0.fechaHoraSalida < $1.fechaHoraSalida })[id] ?? []
     }
 
     func trenesDe(_ id: String) -> [TrenViaje] {
-        trenes.filter { $0.escapadaId == id }.sorted { $0.fechaHoraSalida < $1.fechaHoraSalida }
+        agrupado(.trenes, trenes, por: { $0.escapadaId }, orden: { $0.fechaHoraSalida < $1.fechaHoraSalida })[id] ?? []
     }
 
     func alojamientosDe(_ id: String) -> [Alojamiento] {
-        alojamientos.filter { $0.escapadaId == id }.sorted { $0.entrada < $1.entrada }
+        agrupado(.alojamientos, alojamientos, por: { $0.escapadaId }, orden: { $0.entrada < $1.entrada })[id] ?? []
     }
 
     /// Entradas y tours: primero las que tienen día (por fecha y hora); al final, las de fecha abierta.
     func entradasDe(_ id: String) -> [Entrada] {
-        entradas.filter { $0.escapadaId == id }.sorted { a, b in
+        agrupado(.entradas, entradas, por: { $0.escapadaId }, orden: { (a: Entrada, b: Entrada) -> Bool in
             if a.conFecha != b.conFecha { return a.conFecha }
             return a.conFecha ? a.fecha < b.fecha : a.creadoEn < b.creadoEn
-        }
+        })[id] ?? []
     }
 
     func gastosDe(_ id: String) -> [Gasto] {
-        gastos.filter { $0.escapadaId == id }.sorted { $0.fecha > $1.fecha }
+        agrupado(.gastos, gastos, por: { $0.escapadaId }, orden: { $0.fecha > $1.fecha })[id] ?? []
     }
 
     func checklistDe(_ id: String) -> [ItemChecklist] {
-        checklist.filter { $0.escapadaId == id }.sorted { $0.creadoEn < $1.creadoEn }
+        agrupado(.checklist, checklist, por: { $0.escapadaId }, orden: { $0.creadoEn < $1.creadoEn })[id] ?? []
     }
 
     func actividadesDe(_ id: String) -> [Actividad] {
-        actividades.filter { $0.escapadaId == id }.sorted { $0.creadaEn < $1.creadaEn }
+        agrupado(.actividades, actividades, por: { $0.escapadaId }, orden: { $0.creadaEn < $1.creadaEn })[id] ?? []
     }
 
     func ideasDe(_ id: String) -> [Idea] {
-        ideas.filter { $0.escapadaId == id }.sorted { $0.creadaEn < $1.creadaEn }
+        agrupado(.ideas, ideas, por: { $0.escapadaId }, orden: { $0.creadaEn < $1.creadaEn })[id] ?? []
     }
 
     func retosDe(_ id: String) -> [Reto] {
-        retos.filter { $0.escapadaId == id }.sorted { $0.creadoEn < $1.creadoEn }
+        agrupado(.retos, retos, por: { $0.escapadaId }, orden: { $0.creadoEn < $1.creadoEn })[id] ?? []
     }
 
     func reto(_ id: String) -> Reto? {
@@ -772,15 +869,15 @@ final class Almacen {
     }
 
     func pagosDe(_ id: String) -> [PagoPareja] {
-        pagos.filter { $0.escapadaId == id }.sorted { $0.fecha > $1.fecha }
+        agrupado(.pagos, pagos, por: { $0.escapadaId }, orden: { $0.fecha > $1.fecha })[id] ?? []
     }
 
     func opcionesDe(_ id: String) -> [Opcion] {
-        opciones.filter { $0.escapadaId == id }.sorted { $0.creadoEn < $1.creadoEn }
+        agrupado(.opciones, opciones, por: { $0.escapadaId }, orden: { $0.creadoEn < $1.creadoEn })[id] ?? []
     }
 
     func aportacionesDe(hucha id: String) -> [Aportacion] {
-        aportaciones.filter { $0.huchaId == id }.sorted { $0.fecha > $1.fecha }
+        agrupado(.aportaciones, aportaciones, por: { $0.huchaId }, orden: { $0.fecha > $1.fecha })[id] ?? []
     }
 
     func ahorrado(en hucha: Hucha) -> Double {
@@ -913,26 +1010,14 @@ final class Almacen {
         guard !codigo.isEmpty else { return }
         let id = escapada.id
         var refs: [DocumentReference] = []
-        for v in vuelos where v.escapadaId == id { refs.append(referencia(.vuelos, v.id)) }
-        for t in trenes where t.escapadaId == id { refs.append(referencia(.trenes, t.id)) }
-        for a in alojamientos where a.escapadaId == id { refs.append(referencia(.alojamientos, a.id)) }
-        for g in gastos where g.escapadaId == id { refs.append(referencia(.gastos, g.id)) }
-        for c in checklist where c.escapadaId == id { refs.append(referencia(.checklist, c.id)) }
-        for a in actividades where a.escapadaId == id { refs.append(referencia(.actividades, a.id)) }
-        for i in ideas where i.escapadaId == id { refs.append(referencia(.ideas, i.id)) }
-        for r in retos where r.escapadaId == id {
-            refs.append(referencia(.retos, r.id))
-            refs.append(referencia(.fotos, r.id))
+        // Lo que cuelga de la escapada, según la tabla de colecciones (con su imagen aparte, si la tiene).
+        for t in Almacen.tabla {
+            guard let deEscapada = t.idsDeEscapada else { continue }
+            for docId in deEscapada(self, id) {
+                refs.append(referencia(t.coleccion, docId))
+                if let aparte = t.datosAparte { refs.append(referencia(aparte, docId)) }
+            }
         }
-        for p in pagos where p.escapadaId == id { refs.append(referencia(.pagos, p.id)) }
-        for b in billetes where b.escapadaId == id {
-            refs.append(referencia(.billetes, b.id))
-            refs.append(referencia(.billetesDatos, b.id))
-        }
-        for o in opciones where o.escapadaId == id { refs.append(referencia(.opciones, o.id)) }
-        for en in entradas where en.escapadaId == id { refs.append(referencia(.entradas, en.id)) }
-        for r in regalos where r.escapadaId == id { refs.append(referencia(.regalos, r.id)) }
-        for c in coches where c.escapadaId == id { refs.append(referencia(.coches, c.id)) }
         refs.append(referencia(.escapadas, id))
 
         // Todas las tandas se mandan ya (sin conexión también se ven borradas al momento).
@@ -965,7 +1050,7 @@ final class Almacen {
         let ahora = Date()
         var actualizado = reto
         actualizado.fotoEn = ahora
-        fotosDescargadas[actualizado.claveFoto] = datos
+        ponerFoto(datos, clave: actualizado.claveFoto)
 
         let lote = Firestore.firestore().batch()
         lote.setData([
@@ -991,7 +1076,7 @@ final class Almacen {
     /// Quita la foto y deja el reto pendiente otra vez.
     func quitarFoto(de reto: Reto) {
         guard !codigo.isEmpty else { return }
-        fotosDescargadas[reto.claveFoto] = nil
+        ponerFoto(nil, clave: reto.claveFoto)
         let lote = Firestore.firestore().batch()
         lote.deleteDocument(referencia(.fotos, reto.id))
         lote.updateData([
@@ -1009,7 +1094,7 @@ final class Almacen {
     /// Borra el reto y su foto.
     func borrarReto(_ reto: Reto) {
         guard !codigo.isEmpty else { return }
-        fotosDescargadas[reto.claveFoto] = nil
+        ponerFoto(nil, clave: reto.claveFoto)
         let lote = Firestore.firestore().batch()
         lote.deleteDocument(referencia(.retos, reto.id))
         lote.deleteDocument(referencia(.fotos, reto.id))
@@ -1130,31 +1215,8 @@ final class Almacen {
 
     /// ¿Existe ya un documento con ese ID? (para saber si un guardado es nuevo)
     func existe(_ id: String, en coleccion: Coleccion) -> Bool {
-        switch coleccion {
-        case .escapadas: return escapadas.contains { $0.id == id }
-        case .vuelos: return vuelos.contains { $0.id == id }
-        case .trenes: return trenes.contains { $0.id == id }
-        case .alojamientos: return alojamientos.contains { $0.id == id }
-        case .gastos: return gastos.contains { $0.id == id }
-        case .checklist: return checklist.contains { $0.id == id }
-        case .actividades: return actividades.contains { $0.id == id }
-        case .ideas: return ideas.contains { $0.id == id }
-        case .retos: return retos.contains { $0.id == id }
-        case .pagos: return pagos.contains { $0.id == id }
-        case .fechasEspeciales: return fechasEspeciales.contains { $0.id == id }
-        case .deseos: return deseos.contains { $0.id == id }
-        case .accesos: return accesos.contains { $0.id == id }
-        case .novedades: return novedades.contains { $0.id == id }
-        case .billetes: return billetes.contains { $0.id == id }
-        case .opciones: return opciones.contains { $0.id == id }
-        case .huchas: return huchas.contains { $0.id == id }
-        case .aportaciones: return aportaciones.contains { $0.id == id }
-        case .entradas: return entradas.contains { $0.id == id }
-        case .regalos: return regalos.contains { $0.id == id }
-        case .coches: return coches.contains { $0.id == id }
-        case .planes: return planes.contains { $0.id == id }
-        case .fotos, .billetesDatos: return false
-        }
+        // Las imágenes (fotos, billetesDatos) no están en la tabla: no se guardan en memoria.
+        Almacen.tabla.first { $0.coleccion == coleccion }?.contiene(self, id) ?? false
     }
 
     /// Texto de la novedad para cada tipo de elemento nuevo.
@@ -1230,10 +1292,46 @@ final class Almacen {
         lote.commit()
     }
 
+    /// Guarda (o quita, con nil) una foto de reto en memoria. Si se pasa del tope, suelta
+    /// las que hace más que no se ven (nunca la que se acaba de poner).
+    private func ponerFoto(_ datos: Data?, clave: String) {
+        ordenFotos.removeAll { $0 == clave }
+        guard let datos else {
+            fotosDescargadas[clave] = nil
+            return
+        }
+        ordenFotos.append(clave)
+        var nuevas = fotosDescargadas
+        nuevas[clave] = datos
+        let sobran = Almacen.fotosQueSobran(orden: ordenFotos, tamanos: nuevas.mapValues { $0.count },
+                                            tope: Almacen.topeFotosEnMemoria)
+        for c in sobran { nuevas[c] = nil }
+        ordenFotos.removeAll { sobran.contains($0) }
+        fotosDescargadas = nuevas                 // un solo cambio (un solo redibujado)
+    }
+
+    /// Las claves que hay que soltar (de la más antigua en adelante) para no pasar de `tope`.
+    /// La última de `orden` (la recién puesta) no se suelta nunca.
+    nonisolated static func fotosQueSobran(orden: [String], tamanos: [String: Int], tope: Int) -> [String] {
+        var total = orden.reduce(0) { $0 + (tamanos[$1] ?? 0) }
+        var fuera: [String] = []
+        for clave in orden.dropLast() {
+            guard total > tope else { break }
+            total -= tamanos[clave] ?? 0
+            fuera.append(clave)
+        }
+        return fuera
+    }
+
     /// Descarga la foto de un reto si aún no está en memoria.
     func cargarFoto(de reto: Reto) {
         guard !codigo.isEmpty, reto.completado else { return }
         let clave = reto.claveFoto
+        // Ya está: se apunta como recién vista (así no se suelta mientras está en pantalla).
+        if fotosDescargadas[clave] != nil, ordenFotos.last != clave {
+            ordenFotos.removeAll { $0 == clave }
+            ordenFotos.append(clave)
+        }
         guard fotosDescargadas[clave] == nil, !fotosEnDescarga.contains(clave), !fotosSinDatos.contains(clave) else { return }
         fotosEnDescarga.insert(clave)
         referencia(.fotos, reto.id).getDocument { [weak self] snapshot, error in
@@ -1244,7 +1342,7 @@ final class Almacen {
                 guard let self = self else { return }
                 self.fotosEnDescarga.remove(clave)
                 if let datos = datos {
-                    self.fotosDescargadas[clave] = datos
+                    self.ponerFoto(datos, clave: clave)
                 } else if noEsta {
                     self.fotosSinDatos.insert(clave)
                 }
@@ -1306,7 +1404,7 @@ extension Almacen {
             inicio += 400
         }
         for r in retosBorrados {
-            fotosDescargadas[r.claveFoto] = nil
+            ponerFoto(nil, clave: r.claveFoto)
             fotosSinDatos.insert(r.claveFoto)
         }
         for b in billetesBorrados { billetesDescargados[b.id] = nil }
@@ -1328,7 +1426,7 @@ extension Almacen {
                   !snapshot.exists else { continue }
             subirDatos(datos, a: .fotos, id: actual.id, escapadaId: actual.escapadaId)
             fotosSinDatos.remove(actual.claveFoto)
-            fotosDescargadas[actual.claveFoto] = datos
+            ponerFoto(datos, clave: actual.claveFoto)
             n += 1
         }
         return n

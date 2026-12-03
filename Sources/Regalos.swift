@@ -11,7 +11,7 @@ import UIKit
 
 extension Almacen {
     func regalosDe(_ id: String) -> [Regalo] {
-        regalos.filter { $0.escapadaId == id }.sorted { $0.creadoEn < $1.creadoEn }
+        agrupado(.regalos, regalos, por: { $0.escapadaId }, orden: { $0.creadoEn < $1.creadoEn })[id] ?? []
     }
 
     /// Personas a las que soléis traer algo (de todos los viajes), las más repetidas primero.

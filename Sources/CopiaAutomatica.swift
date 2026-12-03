@@ -8,6 +8,8 @@ import SwiftUI
 //  · Se recupera igual que una copia manual: Ajustes › Copia de seguridad ›
 //    Restaurar desde una copia (solo vuelve a crear lo que falte).
 //  · Se queda en este iPhone: no se sube a ningún sitio.
+//  · Lleva el código del espacio, así que se guarda con la protección completa
+//    de iOS: solo se puede leer con el iPhone desbloqueado.
 // ============================================================================
 
 enum ClaveCopiaAuto {
@@ -46,9 +48,11 @@ enum CopiaAutomatica {
             let datos = try CopiaSeguridad.codificador().encode(copia)
             let destino = try carpetaCopias()
             let nombre = prefijo + Date().formatted(.iso8601.year().month().day()) + ".json"
-            try datos.write(to: destino.appendingPathComponent(nombre), options: .atomic)
+            // Lleva el código del espacio: solo se puede leer con el iPhone desbloqueado.
+            try datos.write(to: destino.appendingPathComponent(nombre), options: [.atomic, .completeFileProtection])
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: ClaveCopiaAuto.ultima)
             borrarAntiguas(en: destino)
+            protegerLasDeAntes(en: destino)
             return nil
         } catch {
             return error.localizedDescription
@@ -63,6 +67,23 @@ enum CopiaAutomatica {
         let url = documentos.appendingPathComponent(carpeta, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
+    }
+
+    /// Las copias guardadas antes de esta versión se escribieron sin protección: se les pone.
+    /// Solo cambia el permiso de lectura del archivo, no su contenido. Nunca toca otros archivos.
+    private static func protegerLasDeAntes(en carpeta: URL) {
+        let fm = FileManager.default
+        guard let archivos = try? fm.contentsOfDirectory(at: carpeta, includingPropertiesForKeys: nil) else { return }
+        for copia in archivos where esCopiaAutomatica(copia.lastPathComponent) {
+            let actual = (try? fm.attributesOfItem(atPath: copia.path))?[.protectionKey] as? FileProtectionType
+            guard actual != .complete else { continue }
+            try? fm.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: copia.path)
+        }
+    }
+
+    /// «Escapadas-auto-AAAA-MM-DD.json»: así nunca se toca ningún otro archivo de la carpeta.
+    nonisolated static func esCopiaAutomatica(_ nombre: String) -> Bool {
+        nombre.hasPrefix("Escapadas-auto-") && nombre.hasSuffix(".json")
     }
 
     /// Deja solo las últimas copias automáticas. Nunca toca ningún otro archivo.

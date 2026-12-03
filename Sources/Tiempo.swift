@@ -2,10 +2,12 @@ import SwiftUI
 
 // ============================================================================
 // TIEMPO PREVISTO EN EL DESTINO (api.open-meteo.com: gratis y sin clave)
-// La previsión llega hasta 16 días vista; se guarda en memoria 3 horas.
+// La previsión llega hasta 16 días vista; se vuelve a pedir pasadas 3 horas.
+// La última de cada sitio se guarda también en el iPhone: así, en un viaje sin
+// cobertura, sigue saliendo la última previsión que se bajó.
 // ============================================================================
 
-struct PrevisionDia {
+struct PrevisionDia: Codable, Equatable {
     let codigo: Int
     let maxima: Double?
     let minima: Double?
@@ -76,6 +78,50 @@ final class ServicioTiempo: ObservableObject {
     /// Días con previsión disponible desde hoy.
     static let diasDePrevision = 15
 
+    // MARK: Guardado en el iPhone
+
+    /// La previsión de un sitio tal como se guarda en el iPhone.
+    struct Guardada: Codable, Equatable {
+        var cargadaEn: Date
+        var dias: [String: PrevisionDia]
+    }
+
+    nonisolated static let claveGuardado = "escapadas_tiempo_v1"
+    /// Se guardan como mucho estos sitios (los más recientes)…
+    nonisolated static let maximoGuardados = 30
+    /// …y solo si se bajaron hace menos de esto (después ya no queda ningún día útil).
+    nonisolated static let diasGuardado = 17
+
+    private init(defaults: UserDefaults = .standard) {
+        if let datos = defaults.data(forKey: Self.claveGuardado),
+           let guardadas = try? JSONDecoder().decode([String: Guardada].self, from: datos) {
+            let vigentes = Self.vigentes(guardadas)
+            previsiones = vigentes.mapValues { $0.dias }
+            cargadoEn = vigentes.mapValues { $0.cargadaEn }
+        }
+    }
+
+    /// Lo que merece la pena guardar: lo bajado hace menos de `diasGuardado` días y,
+    /// como mucho, los `maximoGuardados` sitios más recientes.
+    nonisolated static func vigentes(_ todas: [String: Guardada], ahora: Date = Date()) -> [String: Guardada] {
+        let limite = ahora.addingTimeInterval(-Double(diasGuardado) * 24 * 3600)
+        let recientes = todas.filter { $0.value.cargadaEn > limite }
+            .sorted { $0.value.cargadaEn > $1.value.cargadaEn }
+            .prefix(maximoGuardados)
+        return Dictionary(uniqueKeysWithValues: recientes.map { ($0.key, $0.value) })
+    }
+
+    private func guardarEnElIphone() {
+        var todas: [String: Guardada] = [:]
+        for (clave, dias) in previsiones {
+            guard let fecha = cargadoEn[clave] else { continue }
+            todas[clave] = Guardada(cargadaEn: fecha, dias: dias)
+        }
+        if let datos = try? JSONEncoder().encode(Self.vigentes(todas)) {
+            UserDefaults.standard.set(datos, forKey: Self.claveGuardado)
+        }
+    }
+
     private static func claveLugar(_ lat: Double, _ lon: Double) -> String {
         String(format: "%.2f,%.2f", lat, lon)
     }
@@ -132,6 +178,7 @@ final class ServicioTiempo: ObservableObject {
         }
         previsiones[clave] = mapa
         cargadoEn[clave] = Date()
+        guardarEnElIphone()
     }
 
     private static func valor<T>(_ lista: [T?]?, _ i: Int) -> T? {
