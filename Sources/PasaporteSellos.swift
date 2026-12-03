@@ -147,48 +147,11 @@ struct PasaporteSellosView: View {
 
     /// La página del pasaporte: tocar un sello abre su viaje; mantenerlo pulsado, volver a sellarlo.
     private func pagina(_ lista: [SelloPasaporte]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 4)], spacing: 10) {
+        // Cada sello va en su propia función: todo junto era demasiado para el compilador.
+        let columnas: [GridItem] = [GridItem(.adaptive(minimum: 104), spacing: 4)]
+        return LazyVGrid(columns: columnas, spacing: 10) {
             ForEach(lista) { s in
-                NavigationLink(value: s.escapadas.last?.id ?? "") {
-                    VistaSello(sello: s.sello, lado: 108)
-                        .overlay(alignment: .topTrailing) {
-                            if s.veces > 1 {
-                                Text("×\(s.veces)")
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(Color.white)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(s.sello.tinta.color))
-                            }
-                        }
-                        // Una sola frase para VoiceOver, con el «×2» y los viajes.
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(Self.textoSello(s)))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Abre la escapada")
-                // El menú de mantener pulsado, también con VoiceOver (desliza arriba o abajo).
-                .accessibilityAction(named: "Volver a sellar") {
-                    sinAnimacion {
-                        repitiendo = SelloAnimado(id: s.id, sello: s.sello, titulo: s.escapadas.last?.titulo ?? s.sello.titulo)
-                    }
-                }
-                .contextMenu {
-                    Button {
-                        sinAnimacion {
-                            repitiendo = SelloAnimado(id: s.id, sello: s.sello, titulo: s.escapadas.last?.titulo ?? s.sello.titulo)
-                        }
-                    } label: {
-                        Label("Volver a sellar", systemImage: "seal")
-                    }
-                    if s.veces > 1 {
-                        Section("Viajes") {
-                            ForEach(s.escapadas) { e in
-                                Text("\(e.titulo) · \(CatalogoSellos.ano(e.fechaInicio))")
-                            }
-                        }
-                    }
-                }
+                celda(s)
             }
         }
         .padding(12)
@@ -201,6 +164,62 @@ struct PasaporteSellosView: View {
             RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous)
                 .strokeBorder(Color.black.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    /// Un sello de la página: tocarlo abre su viaje; mantenerlo pulsado, volver a sellarlo.
+    private func celda(_ s: SelloPasaporte) -> some View {
+        NavigationLink(value: s.escapadas.last?.id ?? "") {
+            dibujoSello(s)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Abre la escapada")
+        // El menú de mantener pulsado, también con VoiceOver (desliza arriba o abajo).
+        .accessibilityAction(named: "Volver a sellar") {
+            volverASellar(s)
+        }
+        .contextMenu {
+            menuSello(s)
+        }
+    }
+
+    private func dibujoSello(_ s: SelloPasaporte) -> some View {
+        VistaSello(sello: s.sello, lado: 108)
+            .overlay(alignment: .topTrailing) {
+                if s.veces > 1 {
+                    Text("×\(s.veces)")
+                        .font(.caption2.bold())
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(s.sello.tinta.color))
+                }
+            }
+            // Una sola frase para VoiceOver, con el «×2» y los viajes.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(Self.textoSello(s)))
+    }
+
+    @ViewBuilder
+    private func menuSello(_ s: SelloPasaporte) -> some View {
+        Button {
+            volverASellar(s)
+        } label: {
+            Label("Volver a sellar", systemImage: "seal")
+        }
+        if s.veces > 1 {
+            Section("Viajes") {
+                ForEach(s.escapadas) { e in
+                    Text("\(e.titulo) · \(CatalogoSellos.ano(e.fechaInicio))")
+                }
+            }
+        }
+    }
+
+    private func volverASellar(_ s: SelloPasaporte) {
+        let titulo: String = s.escapadas.last?.titulo ?? s.sello.titulo
+        sinAnimacion {
+            repitiendo = SelloAnimado(id: s.id, sello: s.sello, titulo: titulo)
+        }
     }
 
     @ViewBuilder

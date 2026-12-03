@@ -302,12 +302,11 @@ extension PlanSuelto {
     /// La cuenta atrás para VoiceOver: «Faltan 2 días, 3 horas y 1 minuto».
     static func textoFaltan(dias: Int, horas: Int, minutos: Int) -> String {
         func parte(_ n: Int, _ uno: String, _ varios: String) -> String { "\(n) \(n == 1 ? uno : varios)" }
-        let partes = [
-            dias > 0 ? parte(dias, "día", "días") : nil,
-            (dias > 0 || horas > 0) ? parte(horas, "hora", "horas") : nil,
-            parte(minutos, "minuto", "minutos"),
-        ].compactMap { $0 }
-        let lista = partes.count > 1
+        var partes: [String] = []
+        if dias > 0 { partes.append(parte(dias, "día", "días")) }
+        if dias > 0 || horas > 0 { partes.append(parte(horas, "hora", "horas")) }
+        partes.append(parte(minutos, "minuto", "minutos"))
+        let lista: String = partes.count > 1
             ? partes.dropLast().joined(separator: ", ") + " y " + partes[partes.count - 1]
             : partes[0]
         return "Faltan \(lista)"
@@ -321,12 +320,22 @@ struct TarjetaCuentaAtrasPlan: View {
     @ScaledMetric(relativeTo: .title) private var altoPortada: CGFloat = 210
 
     var body: some View {
-        // Sin hora, se cuenta hasta el principio del día.
-        let objetivo = plan.conHora ? plan.fecha : plan.fecha.inicioDelDia
-        let subtitulo = plan.lugar.recortado.isEmpty ? plan.textoCuando : "\(plan.lugar) · \(plan.textoCuando)"
-
+        // En trozos (portada y cuentaAtras): todo junto tarda mucho en compilar.
         VStack(alignment: .leading, spacing: 0) {
-            PortadaPlan(plan: plan, tamanoEmoji: 64, emojiEnEsquina: true, anchoFoto: 1280)
+            portada
+            VStack(spacing: 0) {
+                cuentaAtras
+                // El tiempo de ese día, si tiene sitio y falta una semana o menos (TiempoPlan.swift).
+                FilaTiempoPlan(plan: plan)
+            }
+            .padding(18)
+        }
+        .tarjetaRevista(radio: 26)
+    }
+
+    private var portada: some View {
+        let subtitulo: String = plan.lugar.recortado.isEmpty ? plan.textoCuando : "\(plan.lugar) · \(plan.textoCuando)"
+        return PortadaPlan(plan: plan, tamanoEmoji: 64, emojiEnEsquina: true, anchoFoto: 1280)
                 .frame(height: min(altoPortada, 340))
                 .overlay { Tema.veloFoto }
                 .overlay(alignment: .topLeading) {
@@ -353,36 +362,37 @@ struct TarjetaCuentaAtrasPlan: View {
                     .padding(18)
                     .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 2)
                 }
+    }
 
-            VStack(spacing: 0) {
-            TimelineView(.periodic(from: .now, by: 30)) { contexto in
-                let resto = Int(objetivo.timeIntervalSince(contexto.date))
-                if resto <= 0 {
-                    Label("¡Es hoy! A disfrutar", systemImage: "sparkles")
-                        .font(.titular(.headline))
-                        .foregroundStyle(Tema.coral)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(Tema.coralSuave, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
-                } else {
-                    let dias = resto / 86400
-                    let horas = (resto % 86400) / 3600
-                    let minutos = (resto % 3600) / 60
-                    HStack(spacing: 10) {
-                        CajaContador(valor: "\(dias)", etiqueta: dias == 1 ? "Día" : "Días", destacado: true)
-                        CajaContador(valor: String(format: "%02d", horas), etiqueta: "Horas", destacado: false)
-                        CajaContador(valor: String(format: "%02d", minutos), etiqueta: "Minutos", destacado: false)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(PlanSuelto.textoFaltan(dias: dias, horas: horas, minutos: minutos)))
-                }
-            }
-            // El tiempo de ese día, si tiene sitio y falta una semana o menos (TiempoPlan.swift).
-            FilaTiempoPlan(plan: plan)
-            }
-            .padding(18)
+    private var cuentaAtras: some View {
+        // Sin hora, se cuenta hasta el principio del día.
+        let objetivo: Date = plan.conHora ? plan.fecha : plan.fecha.inicioDelDia
+        return TimelineView(.periodic(from: .now, by: 30)) { contexto in
+            contador(resto: Int(objetivo.timeIntervalSince(contexto.date)))
         }
-        .tarjetaRevista(radio: 26)
+    }
+
+    @ViewBuilder
+    private func contador(resto: Int) -> some View {
+        if resto <= 0 {
+            Label("¡Es hoy! A disfrutar", systemImage: "sparkles")
+                .font(.titular(.headline))
+                .foregroundStyle(Tema.coral)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Tema.coralSuave, in: RoundedRectangle(cornerRadius: Tema.radioCaja, style: .continuous))
+        } else {
+            let dias: Int = resto / 86400
+            let horas: Int = (resto % 86400) / 3600
+            let minutos: Int = (resto % 3600) / 60
+            HStack(spacing: 10) {
+                CajaContador(valor: "\(dias)", etiqueta: dias == 1 ? "Día" : "Días", destacado: true)
+                CajaContador(valor: String(format: "%02d", horas), etiqueta: "Horas", destacado: false)
+                CajaContador(valor: String(format: "%02d", minutos), etiqueta: "Minutos", destacado: false)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(PlanSuelto.textoFaltan(dias: dias, horas: horas, minutos: minutos)))
+        }
     }
 }
 
@@ -425,36 +435,121 @@ struct FormularioPlanSuelto: View {
 
     private var listo: Bool { !titulo.recortado.isEmpty }
 
+    /// Ya está en el calendario de este iPhone.
+    private var enCalendario: Bool {
+        existente.flatMap { Calendario.fechaAnadida(plan: $0.id) } != nil
+    }
+
     var body: some View {
+        // En trozos (secciones y diálogo aparte): todo junto tarda mucho en compilar.
         NavigationStack {
-            Form {
+            formulario
+            .scrollContentBackground(.hidden)
+            .background(Tema.papel)
+            .navigationTitle(existente == nil ? "Nuevo plan" : "Plan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { barra }
+            .confirmationDialog("¿Borrar este plan?", isPresented: $confirmarBorrado, titleVisibility: .visible) {
+                botonesBorrar
+            } message: {
+                Text(enCalendario
+                     ? "Se borra para los dos. También lo añadiste al calendario de este iPhone: ¿lo quitamos de allí?"
+                     : "Se borra para los dos.")
+            }
+            .alert(avisoCalendario ?? "", isPresented: avisoVisible) {
+                Button("Vale") {
+                    if cerrarTrasAviso { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var avisoVisible: Binding<Bool> {
+        Binding(get: { avisoCalendario != nil },
+                set: { if !$0 { avisoCalendario = nil } })
+    }
+
+    @ToolbarContentBuilder
+    private var barra: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancelar") { dismiss() }
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Guardar") {
+                Task { await guardarYCerrar() }
+            }
+            .disabled(!listo || anadiendo)
+        }
+    }
+
+    @ViewBuilder
+    private var botonesBorrar: some View {
+        if let p = existente, enCalendario {
+            Button("Borrar y quitar del calendario", role: .destructive) {
+                Task { await borrar(p, quitarDelCalendario: true) }
+            }
+            Button("Borrar solo el plan", role: .destructive) {
+                Task { await borrar(p, quitarDelCalendario: false) }
+            }
+        } else if let p = existente {
+            Button("Borrar", role: .destructive) {
+                Task { await borrar(p, quitarDelCalendario: false) }
+            }
+        }
+        Button("Cancelar", role: .cancel) {}
+    }
+
+    private var formulario: some View {
+        Form {
+            seccionQue
+            seccionCuando
+            seccionDonde
+            Section("Notas") {
+                TextField("Entradas, con quién quedáis…", text: $notas, axis: .vertical)
+                    .lineLimit(2...6)
+            }
+            seccionCalendario
+            if existente != nil {
                 Section {
-                    TextField("Qué plan es (teatro, cine, cena…)", text: $titulo)
-                        .font(.titular(.headline))
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(PlanSuelto.emojis, id: \.self) { e in
-                                Button {
-                                    emoji = e
-                                } label: {
-                                    Text(e)
-                                        .font(.title2)
-                                        .cajaEscalable(44, relativoA: .title2)
-                                        .background(
-                                            Circle().fill(e == emoji ? Tema.coralSuave : Color.clear)
-                                        )
-                                        .overlay(
-                                            Circle().strokeBorder(e == emoji ? Tema.coral : Color.clear, lineWidth: 2)
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(e == emoji ? .isSelected : [])
-                            }
-                        }
-                        .padding(.vertical, 2)
+                    Button("Borrar plan", role: .destructive) {
+                        confirmarBorrado = true
                     }
                 }
+            }
+        }
+    }
 
+    private var seccionQue: some View {
+        Section {
+            TextField("Qué plan es (teatro, cine, cena…)", text: $titulo)
+                .font(.titular(.headline))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(PlanSuelto.emojis, id: \.self) { e in
+                        botonEmoji(e)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private func botonEmoji(_ e: String) -> some View {
+        let elegido: Bool = e == emoji
+        return Button {
+            emoji = e
+        } label: {
+            Text(e)
+                .font(.title2)
+                .cajaEscalable(44, relativoA: .title2)
+                .background(Circle().fill(elegido ? Tema.coralSuave : Color.clear))
+                .overlay(Circle().strokeBorder(elegido ? Tema.coral : Color.clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(elegido ? .isSelected : [])
+    }
+
+    private var seccionCuando: some View {
                 Section("Cuándo") {
                     DatePicker("Día", selection: $dia, displayedComponents: .date)
                     Toggle("A una hora concreta", isOn: $conHora)
@@ -462,7 +557,9 @@ struct FormularioPlanSuelto: View {
                         DatePicker("Hora", selection: $hora, displayedComponents: .hourAndMinute)
                     }
                 }
+    }
 
+    private var seccionDonde: some View {
                 Section("Dónde") {
                     TextField("Sitio (opcional)", text: $lugar)
                     if !lugar.recortado.isEmpty, let url = urlMapa(consulta: lugar) {
@@ -472,19 +569,15 @@ struct FormularioPlanSuelto: View {
                         .tint(Tema.coral)
                     }
                 }
+    }
 
-                Section("Notas") {
-                    TextField("Entradas, con quién quedáis…", text: $notas, axis: .vertical)
-                        .lineLimit(2...6)
-                }
-
+    private var seccionCalendario: some View {
                 Section {
                     Button {
                         Task { await anadirAlCalendario() }
                     } label: {
                         HStack {
-                            Label(existente.flatMap { Calendario.fechaAnadida(plan: $0.id) } == nil
-                                  ? "Añadir al calendario" : "Actualizar en el calendario",
+                            Label(enCalendario ? "Actualizar en el calendario" : "Añadir al calendario",
                                   systemImage: "calendar.badge.plus")
                             Spacer()
                             if anadiendo { ProgressView() }
@@ -499,60 +592,6 @@ struct FormularioPlanSuelto: View {
                         Text(conHora ? "Con aviso 1 hora antes." : "Como evento de todo el día.")
                     }
                 }
-
-                if existente != nil {
-                    Section {
-                        Button("Borrar plan", role: .destructive) {
-                            confirmarBorrado = true
-                        }
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Tema.papel)
-            .navigationTitle(existente == nil ? "Nuevo plan" : "Plan")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") {
-                        Task { await guardarYCerrar() }
-                    }
-                    .disabled(!listo || anadiendo)
-                }
-            }
-            .confirmationDialog("¿Borrar este plan?", isPresented: $confirmarBorrado, titleVisibility: .visible) {
-                if let p = existente, Calendario.fechaAnadida(plan: p.id) != nil {
-                    Button("Borrar y quitar del calendario", role: .destructive) {
-                        Task { await borrar(p, quitarDelCalendario: true) }
-                    }
-                    Button("Borrar solo el plan", role: .destructive) {
-                        Task { await borrar(p, quitarDelCalendario: false) }
-                    }
-                } else {
-                    Button("Borrar", role: .destructive) {
-                        if let p = existente { Task { await borrar(p, quitarDelCalendario: false) } }
-                    }
-                }
-                Button("Cancelar", role: .cancel) {}
-            } message: {
-                if let p = existente, Calendario.fechaAnadida(plan: p.id) != nil {
-                    Text("Se borra para los dos. También lo añadiste al calendario de este iPhone: ¿lo quitamos de allí?")
-                } else {
-                    Text("Se borra para los dos.")
-                }
-            }
-            .alert(avisoCalendario ?? "", isPresented: Binding(
-                get: { avisoCalendario != nil },
-                set: { if !$0 { avisoCalendario = nil } }
-            )) {
-                Button("Vale") {
-                    if cerrarTrasAviso { dismiss() }
-                }
-            }
-        }
     }
 
     /// El plan con lo que hay escrito ahora mismo.

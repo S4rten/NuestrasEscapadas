@@ -25,8 +25,11 @@ struct ResumenAno {
     /// Lo que lee VoiceOver de la portada (que es una imagen).
     var textoAccesible: String {
         func n(_ v: Int, _ uno: String, _ varios: String) -> String { "\(v) \(v == 1 ? uno : varios)" }
-        var t = "Anuario de \(ano): \(n(viajes.count, "escapada", "escapadas")), \(n(dias, "día fuera", "días fuera")), "
-            + "\(n(paises, "país", "países")) y \(n(retos, "reto", "retos"))."
+        let escapadasTexto: String = n(viajes.count, "escapada", "escapadas")
+        let diasTexto: String = n(dias, "día fuera", "días fuera")
+        let paisesTexto: String = n(paises, "país", "países")
+        let retosTexto: String = n(retos, "reto", "retos")
+        var t: String = "Anuario de \(ano): \(escapadasTexto), \(diasTexto), \(paisesTexto) y \(retosTexto)."
         if planes > 0 { t += " Y \(n(planes, "plan", "planes")) de un día." }
         if !sellos.isEmpty { t += " Sellos: " + sellos.map(\.titulo).joined(separator: ", ") + "." }
         if let mejor, let media = mejor.valoracion.media {
@@ -151,14 +154,7 @@ struct PortadaAno: View {
                 cifra(resumen.retos, "reto", "retos")
             }
 
-            // Los planes de un día, solo como cifra (no tienen sellos ni revista).
-            if resumen.planes > 0 {
-                Text(verbatim: "y \(resumen.planes) \(resumen.planes == 1 ? "plan" : "planes") de un día 🎭")
-                    .font(.system(size: 14, weight: .semibold, design: .serif).italic())
-                    .foregroundStyle(Tema.coral)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, -4)
-            }
+            lineaPlanes
 
             Rectangle()
                 .fill(Tema.linea)
@@ -193,6 +189,19 @@ struct PortadaAno: View {
         .padding(22)
         .frame(width: Self.ancho, height: Self.alto, alignment: .topLeading)
         .background(Tema.papel)
+    }
+
+    /// Los planes de un día, solo como cifra (no tienen sellos ni revista).
+    @ViewBuilder
+    private var lineaPlanes: some View {
+        if resumen.planes > 0 {
+            let n: Int = resumen.planes
+            Text(verbatim: "y \(n) \(n == 1 ? "plan" : "planes") de un día 🎭")
+                .font(.system(size: 14, weight: .semibold, design: .serif).italic())
+                .foregroundStyle(Tema.coral)
+                .frame(maxWidth: .infinity)
+                .padding(.top, -4)
+        }
     }
 
     private var textoSellosNuevos: String {

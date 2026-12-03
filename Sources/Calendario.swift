@@ -91,14 +91,15 @@ enum Calendario {
     static func poner(_ eventos: [EventoCalendario], clave: String, firma: String = "",
                       rangoAntiguo: ClosedRange<Date>? = nil) async throws -> ResultadoCalendario {
         let store = EKEventStore()
-        let anterior = registro(clave)
-            ?? (UserDefaults.standard.object(forKey: clave) as? Date).flatMap { cuando in
-                // Añadido con una versión de antes (no apuntaba los eventos): se buscan
-                // por título en las fechas del viaje.
-                rangoAntiguo.map { RegistroCalendario(ids: [], titulos: eventos.map(\.titulo),
-                                                       desde: $0.lowerBound, hasta: $0.upperBound,
-                                                       anadido: cuando) }
-            }
+        var anterior: RegistroCalendario? = registro(clave)
+        if anterior == nil, let cuando = UserDefaults.standard.object(forKey: clave) as? Date,
+           let rango = rangoAntiguo {
+            // Añadido con una versión de antes (no apuntaba los eventos): se buscan
+            // por título en las fechas del viaje.
+            let titulos: [String] = eventos.map(\.titulo)
+            anterior = RegistroCalendario(ids: [], titulos: titulos, desde: rango.lowerBound,
+                                          hasta: rango.upperBound, anadido: cuando)
+        }
 
         var resultado = ResultadoCalendario()
         if let anterior {
