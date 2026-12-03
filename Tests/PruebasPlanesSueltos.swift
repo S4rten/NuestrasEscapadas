@@ -70,6 +70,43 @@ final class PruebasPlanesSueltos: XCTestCase {
         XCTAssertEqual(linea[2].escapada?.id, "roma")
     }
 
+    // MARK: Fotos (deben coincidir con la web: Escapadas-web/public/js/vistas/planes.js)
+
+    func testHashComoEnLaWeb() {
+        // Valores calculados con el mismo algoritmo que la web (h = h*31 + código, 32 bits sin signo).
+        XCTAssertEqual(FotosPlan.hash("abc"), 96354)
+        XCTAssertEqual(FotosPlan.hash("Kq3vX9pL2mN8"), 1010551051)
+        XCTAssertEqual(FotosPlan.hash("plan-teatro-2026"), 1795494666)
+        XCTAssertEqual(FotosPlan.hash(""), 0)
+    }
+
+    func testFotoSegunEmojiYId() {
+        var p = PlanSuelto()
+        p.id = "Kq3vX9pL2mN8"           // hash % 4 = 3, % 8 = 3, % 3 = 1
+        p.emoji = "🎭"
+        XCTAssertEqual(FotosPlan.archivo(p), "Театр оперы и балета. Зал.jpg")
+        p.emoji = "🍽️"
+        XCTAssertEqual(FotosPlan.archivo(p), "Restaurant room of Amantaka luxury Resort & Hotel in Luang Prabang Laos.jpg")
+        p.emoji = "🤷"                  // sin fotos: las de 📍
+        XCTAssertEqual(FotosPlan.archivo(p), "Piwna Street in Warsaw - christmas lights.jpg")
+    }
+
+    func testTodosLosEmojisTienenFotos() {
+        for e in PlanSuelto.emojis {
+            XCTAssertFalse(FotosPlan.lista[e]?.isEmpty ?? true, "\(e) no tiene fotos")
+        }
+    }
+
+    func testURLComoEncodeURIComponent() {
+        XCTAssertEqual(FotosPlan.url("Pavé de veau aux morilles.jpg", ancho: 500)?.absoluteString,
+                       "https://commons.wikimedia.org/wiki/Special:FilePath/Pav%C3%A9%20de%20veau%20aux%20morilles.jpg?width=500")
+        XCTAssertEqual(FotosPlan.codificar("2 Manhattan cocktails, bird's eye view (1).jpg"),
+                       "2%20Manhattan%20cocktails%2C%20bird's%20eye%20view%20(1).jpg")
+        XCTAssertEqual(FotosPlan.pagina("Castro Theatre, San Francisco.jpg")?.absoluteString,
+                       "https://commons.wikimedia.org/wiki/File:Castro_Theatre%2C_San_Francisco.jpg")
+        XCTAssertNil(FotosPlan.url("", ancho: 500))
+    }
+
     func testSeLeeAunqueFaltenCampos() throws {
         let json = #"{"id":"x1","titulo":"Cine"}"#.data(using: .utf8)!
         let p = try JSONDecoder().decode(PlanSuelto.self, from: json)
