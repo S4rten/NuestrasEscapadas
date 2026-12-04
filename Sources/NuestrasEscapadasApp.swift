@@ -76,6 +76,8 @@ struct RaizView: View {
                         AvisoDeshacer()
                             .padding(.bottom, 58)
                     }
+                    // «El admin ha borrado este espacio» (AdminEspacio.swift).
+                    .avisoEspacioBorrado()
                     .task(id: sesion.codigo) {
                         Calendario.espacioActual = sesion.codigo
                         await almacen.conectar(codigo: sesion.codigo, miId: sesion.miId, miNombre: sesion.miNombre)
@@ -86,7 +88,8 @@ struct RaizView: View {
                         guard almacen.espacioConfirmado, almacen.codigoActual == sesion.codigo,
                               let e = sesion.espacioActual else { return }
                         if e.datosPorSubir {
-                            almacen.guardarDatosEspacio(titulo: e.titulo, emoji: e.emoji, tipo: e.tipo)
+                            // Creado en este iPhone: además, pasa a ser su admin.
+                            almacen.guardarDatosEspacio(titulo: e.titulo, emoji: e.emoji, tipo: e.tipo, comoCreador: true)
                             sesion.marcarDatosSubidos(codigo: e.codigo)
                         } else {
                             sesion.actualizarDatos(codigo: e.codigo, titulo: almacen.tituloEspacio,

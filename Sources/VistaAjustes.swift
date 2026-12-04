@@ -244,6 +244,11 @@ struct AjustesView: View {
                     Text(siguienteEspacio.map { "No borra ningún viaje: siguen guardados en la nube. Podrás volver a entrar con el código. Se abrirá «\($0.tituloVisible)»." }
                          ?? "No borra ningún viaje: siguen guardados en la nube. Podrás volver a entrar con el código.")
                 }
+
+                // Solo el admin: borrar el espacio entero para todos (AdminEspacio.swift).
+                if almacen.soyAdmin {
+                    SeccionBorrarEspacio { dismiss() }
+                }
             }
             .fondoPapel()
             .navigationTitle("Ajustes")
@@ -272,7 +277,9 @@ struct AjustesView: View {
                 }
                 Button("Cancelar", role: .cancel) {}
             } message: {
-                Text("Apunta el código \(sesion.codigo) antes de salir para poder volver a entrar.")
+                Text(almacen.soyAdmin && almacen.accesos.count > 1
+                     ? "Eres el admin: antes pásaselo a otro iPhone en Seguridad (desliza su iPhone a la derecha) o nadie podrá borrar el espacio. Apunta el código \(sesion.codigo) para poder volver a entrar."
+                     : "Apunta el código \(sesion.codigo) antes de salir para poder volver a entrar.")
             }
         }
     }
@@ -286,6 +293,18 @@ struct SeccionSeguridad: View {
     @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @State private var revocando: Acceso? = nil
+    @State private var pasandoAdmin: Acceso? = nil
+
+    /// Lo del admin, al final del pie (AdminEspacio.swift).
+    private var textoPieAdmin: String {
+        if almacen.soyAdmin {
+            return " 🗝️ Eres el admin: solo tú puedes borrar el espacio entero. Desliza otro iPhone a la derecha para pasarle el admin."
+        }
+        if almacen.puedoHacermeAdmin {
+            return " Este espacio no tiene admin: como este iPhone es el que lleva más tiempo dentro, puede serlo."
+        }
+        return ""
+    }
 
     private var textoPieSeguridad: String {
         if almacen.esEmpresa {
@@ -325,6 +344,15 @@ struct SeccionSeguridad: View {
                 FilasSolicitudesEntrada()
             }
 
+            // Espacios de antes, sin admin: lo reclama el iPhone más antiguo (AdminEspacio.swift).
+            if almacen.puedoHacermeAdmin {
+                Button {
+                    almacen.hacermeAdmin()
+                } label: {
+                    Label("Hacerme admin del espacio", systemImage: "key.fill")
+                }
+            }
+
             ForEach(almacen.accesos.sorted { $0.creadoEn < $1.creadoEn }) { acceso in
                 HStack {
                     Image(systemName: "iphone")
@@ -336,6 +364,9 @@ struct SeccionSeguridad: View {
                             .foregroundStyle(Tema.tintaSuave)
                     }
                     Spacer()
+                    if acceso.id == almacen.admin {
+                        Chip(texto: "Admin", color: Tema.coral)
+                    }
                     if almacen.esEmpresa && almacen.gestores.contains(acceso.id) {
                         Chip(texto: "Gestor", color: Tema.marino)
                     }
@@ -344,7 +375,8 @@ struct SeccionSeguridad: View {
                     }
                 }
                 .swipeActions(edge: .trailing) {
-                    if acceso.id != almacen.miUid && almacen.soyGestor {
+                    // Al admin no le quita el acceso nadie (él sí puede salir).
+                    if acceso.id != almacen.miUid && almacen.soyGestor && acceso.id != almacen.admin {
                         Button(role: .destructive) {
                             revocando = acceso
                         } label: {
@@ -373,12 +405,35 @@ struct SeccionSeguridad: View {
                             .tint(Tema.marino)
                         }
                     }
+                    // El admin se lo pasa a otro iPhone de dentro.
+                    if almacen.soyAdmin && acceso.id != almacen.miUid {
+                        Button {
+                            pasandoAdmin = acceso
+                        } label: {
+                            Label("Hacer admin", systemImage: "key.fill")
+                        }
+                        .tint(Tema.coral)
+                    }
                 }
             }
         } header: {
             Text("Seguridad")
         } footer: {
-            Text(textoPieSeguridad)
+            Text(textoPieSeguridad + textoPieAdmin)
+        }
+        .confirmationDialog("¿Pasar el admin a «\(pasandoAdmin.map { $0.nombre.isEmpty ? "iPhone sin nombre" : $0.nombre } ?? "")»?", isPresented: Binding(
+            get: { pasandoAdmin != nil },
+            set: { if !$0 { pasandoAdmin = nil } }
+        ), titleVisibility: .visible) {
+            Button("Pasar el admin") {
+                if let a = pasandoAdmin { almacen.pasarAdmin(a: a) }
+                pasandoAdmin = nil
+            }
+            Button("Cancelar", role: .cancel) { pasandoAdmin = nil }
+        } message: {
+            Text(almacen.esEmpresa
+                 ? "Será el admin (y gestor) y el único que pueda borrar el espacio entero. Tú dejarás de poder hacerlo."
+                 : "Será el único que pueda borrar el espacio entero. Tú dejarás de poder hacerlo.")
         }
         .confirmationDialog("¿Quitar el acceso a este iPhone?", isPresented: Binding(
             get: { revocando != nil },

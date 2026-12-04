@@ -113,7 +113,17 @@ final class Almacen {
     /// UIDs (anónimos de Firebase) de los gestores de viajes de una empresa (campo `gestores`).
     private(set) var gestores: [String] = []
     /// En una empresa, este iPhone es gestor. Fuera de una empresa, todos mandan igual.
-    var soyGestor: Bool { !esEmpresa || gestores.contains(miUid) }
+    /// El admin del espacio siempre manda como un gestor (también en las reglas).
+    var soyGestor: Bool { !esEmpresa || gestores.contains(miUid) || soyAdmin }
+    /// UID del iPhone admin del espacio (campo `admin`): quien lo creó, o a quien se lo pasó.
+    /// Es el único que puede borrar el espacio entero (AdminEspacio.swift).
+    private(set) var admin = ""
+    /// Este iPhone es el admin del espacio.
+    var soyAdmin: Bool { !miUid.isEmpty && admin == miUid }
+    /// El admin ha borrado este espacio (lo ven los demás iPhones; AdminEspacio.swift).
+    private(set) var espacioBorrado = false
+    /// Este iPhone está borrando el espacio entero (así no se avisa a sí mismo).
+    @ObservationIgnored private var borrandoEspacio = false
     /// El código del espacio conectado ahora ("" si ninguno).
     var codigoActual: String { codigo }
     /// Clave gratuita de AeroDataBox (RapidAPI) para traer horarios de vuelos.
@@ -338,6 +348,17 @@ final class Almacen {
         UserDefaults.standard.set(true, forKey: clave)
     }
 
+    /// Un espacio borrado deja solo la marca `borrado`, que cualquiera puede leer
+    /// (sin ningún dato más). Si está, se avisa en lugar de «pide permiso para entrar».
+    private func comprobarSiBorrado(_ codigo: String) async {
+        let doc = try? await Firestore.firestore().collection("parejas").document(codigo)
+            .getDocument(source: .server)
+        guard self.codigo == codigo, (doc?.data()?["borrado"] as? Bool) == true else { return }
+        accesoDenegado = false
+        estado = .desconectado
+        espacioBorrado = true
+    }
+
     /// Mensaje claro cuando Firebase rechaza la entrada.
     static func mensajeAcceso(_ error: Error) -> String {
         let ns = error as NSError
@@ -364,12 +385,18 @@ final class Almacen {
     }
 
     /// Sube el título, el emoji y el tipo del espacio (al crearlo o al cambiarlos en Ajustes).
-    func guardarDatosEspacio(titulo: String, emoji: String, tipo: TipoEspacio) {
+    /// `comoCreador`: lo acaba de crear este iPhone, que pasa a ser su admin.
+    func guardarDatosEspacio(titulo: String, emoji: String, tipo: TipoEspacio, comoCreador: Bool = false) {
         guard !codigo.isEmpty else { return }
         tituloEspacio = titulo.recortado
         emojiEspacio = emoji.recortado
         tipoEspacio = tipo
         var datos: [String: Any] = ["titulo": titulo.recortado, "emoji": emoji.recortado, "tipo": tipo.rawValue]
+        // Quien crea el espacio es su admin (las reglas solo lo dejan si aún no hay ninguno).
+        if comoCreador && admin.isEmpty && !miUid.isEmpty {
+            datos["admin"] = miUid
+            admin = miUid
+        }
         // Quien crea una empresa es su primer gestor (las reglas solo lo dejan al crearla).
         if tipo == .empresa && gestores.isEmpty && !miUid.isEmpty {
             datos["gestores"] = [miUid]
@@ -482,6 +509,95 @@ final class Almacen {
     /// Quitar a `uid` dejaría la empresa sin nadie que gestione.
     nonisolated static func quedariaSinGestores(_ gestores: [String], quitando uid: String) -> Bool {
         gestores.filter { $0 != uid }.isEmpty
+    }
+
+    // MARK: Admin del espacio (pantallas en AdminEspacio.swift)
+    // El campo `admin` lleva el UID del iPhone que creó el espacio. Puede pasárselo a otro
+    // iPhone de dentro y es el único que puede borrar el espacio entero. Los espacios de
+    // antes no tienen admin: lo reclama el iPhone que lleva más tiempo dentro.
+
+    /// El iPhone que lleva más tiempo en el espacio (empate: el UID menor, para que todos digan el mismo).
+    nonisolated static func iPhoneMasAntiguo(_ accesos: [Acceso]) -> String? {
+        accesos.min { $0.creadoEn != $1.creadoEn ? $0.creadoEn < $1.creadoEn : $0.id < $1.id }?.id
+    }
+
+    /// ¿Falta admin? No hay ninguno, o su iPhone ya no está dentro (reinstaló la app o se le quitó).
+    nonisolated static func faltaAdmin(admin: String, accesos: [Acceso]) -> Bool {
+        admin.isEmpty || !accesos.contains { $0.id == admin }
+    }
+
+    /// Este iPhone puede hacerse admin: falta uno y es el que lleva más tiempo dentro
+    /// (en una empresa, además, tiene que ser gestor). Solo con los datos ya de la nube.
+    var puedoHacermeAdmin: Bool {
+        guard !codigo.isEmpty, !miUid.isEmpty, espacioConfirmado, nubeConfirmada, soyGestor,
+              Almacen.faltaAdmin(admin: admin, accesos: accesos) else { return false }
+        return Almacen.iPhoneMasAntiguo(accesos) == miUid
+    }
+
+    func hacermeAdmin() {
+        guard puedoHacermeAdmin else { return }
+        admin = miUid
+        Firestore.firestore().collection("parejas").document(codigo)
+            .updateData(["admin": miUid]) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "hacerte admin") }
+                }
+            }
+    }
+
+    /// El admin pasa el rol a otro iPhone de dentro (en una empresa, también lo hace gestor).
+    func pasarAdmin(a acceso: Acceso) {
+        guard !codigo.isEmpty, soyAdmin, acceso.id != miUid,
+              accesos.contains(where: { $0.id == acceso.id }) else { return }
+        var campos: [String: Any] = ["admin": acceso.id]
+        if esEmpresa { campos["gestores"] = FieldValue.arrayUnion([acceso.id]) }
+        admin = acceso.id
+        Firestore.firestore().collection("parejas").document(codigo)
+            .updateData(campos) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "pasar el admin") }
+                }
+            }
+        anotarNovedad(icono: "🗝️", texto: "pasó el admin del espacio a \(acceso.nombre.isEmpty ? "otro iPhone" : acceso.nombre)", escapadaId: "")
+    }
+
+    /// Todo lo que cuelga del espacio, menos los accesos (van al final, para poder seguir borrando).
+    nonisolated static var coleccionesDelEspacio: [String] {
+        Coleccion.allCases.filter { $0 != .accesos }.map(\.rawValue) + ["miembros", "solicitudes"]
+    }
+
+    /// Borra el espacio entero de la nube. Solo el admin y con conexión. Por orden:
+    /// 1. marca el espacio como borrado (los demás iPhones lo ven y salen),
+    /// 2. borra todo lo de cada colección (pidiéndolo a la nube, no solo lo cargado aquí),
+    /// 3. quita los accesos de los demás iPhones,
+    /// 4. deja el espacio vacío, solo con la marca (así nadie puede volver a entrar con
+    ///    ese código ni «resucitarlo» un iPhone que estaba sin conexión),
+    /// 5. y por último quita el acceso de este iPhone.
+    /// Si algo falla a medias, se puede volver a intentar: retoma donde se quedó.
+    func borrarEspacioEntero() async throws {
+        guard !codigo.isEmpty, soyAdmin else { return }
+        let uid = miUid
+        let base = Firestore.firestore().collection("parejas").document(codigo)
+        borrandoEspacio = true
+
+        try await base.setData(["borrado": true], merge: true)
+
+        var refs: [DocumentReference] = []
+        for nombre in Almacen.coleccionesDelEspacio {
+            let docs = try await base.collection(nombre).getDocuments(source: .server)
+            refs.append(contentsOf: docs.documents.map(\.reference))
+        }
+        let otrosAccesos = try await base.collection(Coleccion.accesos.rawValue).getDocuments(source: .server)
+        refs.append(contentsOf: otrosAccesos.documents.filter { $0.documentID != uid }.map(\.reference))
+
+        for tanda in Almacen.tandas(refs, de: 400) {
+            let lote = Firestore.firestore().batch()
+            for ref in tanda { lote.deleteDocument(ref) }
+            try await lote.commit()
+        }
+
+        try await base.setData(["borrado": true, "borradoEn": Date()])
+        try await base.collection(Coleccion.accesos.rawValue).document(uid).delete()
     }
 
     // MARK: Pedir permiso para entrar (espacio cerrado; pantallas en PedirEntrada.swift)
@@ -642,6 +758,8 @@ final class Almacen {
                 // Espacio cerrado: este iPhone puede pedir permiso para entrar (PedirEntrada.swift).
                 accesoDenegado = Almacen.esAccesoDenegado(error)
             }
+            // Puede que no sea que esté cerrado, sino que el admin lo haya borrado.
+            if accesoDenegado { await comprobarSiBorrado(codigo) }
             return
         }
         // Ya dentro: si había una petición para entrar, ya no hace falta.
@@ -682,6 +800,9 @@ final class Almacen {
         tituloEspacio = ""
         emojiEspacio = ""
         gestores = []
+        admin = ""
+        espacioBorrado = false
+        borrandoEspacio = false
         dietaDiaria = 0
         hotelNoche = 0
         claveVuelos = ""
@@ -879,10 +1000,15 @@ final class Almacen {
             let gestores = (snapshot?.data()?["gestores"] as? [String]) ?? []
             let dieta = (snapshot?.data()?["dietaDiaria"] as? NSNumber)?.doubleValue ?? 0
             let hotel = (snapshot?.data()?["hotelNoche"] as? NSNumber)?.doubleValue ?? 0
+            let admin = (snapshot?.data()?["admin"] as? String) ?? ""
+            let borrado = (snapshot?.data()?["borrado"] as? Bool) ?? false
             let deLaNube = snapshot != nil && snapshot?.metadata.isFromCache == false
             Task { @MainActor in
                 guard let self = self else { return }
                 if deLaNube { self.espacioConfirmado = true }
+                if self.admin != admin { self.admin = admin }
+                // El admin lo ha borrado (si no es este iPhone el que lo está borrando).
+                if borrado && !self.borrandoEspacio && !self.espacioBorrado { self.espacioBorrado = true }
                 if self.gestores != gestores { self.gestores = gestores }
                 if self.dietaDiaria != dieta { self.dietaDiaria = dieta }
                 if self.hotelNoche != hotel { self.hotelNoche = hotel }
