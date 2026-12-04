@@ -279,7 +279,40 @@ extension Calendario {
     /// Añade el plan o, si ya estaba, cambia su evento (sin duplicarlo).
     @discardableResult
     static func anadir(_ plan: PlanSuelto) async throws -> ResultadoCalendario {
-        try await poner([evento(de: plan)], clave: clavePlan(plan.id), firma: firma(de: plan))
+        let r = try await poner([evento(de: plan)], clave: clavePlan(plan.id), firma: firma(de: plan))
+        apuntarEspacio(de: plan.id)
+        return r
+    }
+
+    // MARK: Planes de cada espacio
+    // Con varios espacios en el iPhone, los planes de los amigos no están en los datos de la
+    // pareja (y al revés): sin saber de qué espacio es cada plan apuntado, «quitar los
+    // borrados» quitaría los eventos del otro espacio. Se guarda plan → código del espacio.
+
+    /// El espacio abierto ahora (lo pone RaizView al conectar).
+    static var espacioActual = ""
+    private static let claveEspacios = "planes_calendario_espacios"
+
+    private static func espaciosDePlanes() -> [String: String] {
+        (UserDefaults.standard.dictionary(forKey: claveEspacios) as? [String: String]) ?? [:]
+    }
+
+    private static func apuntarEspacio(de planId: String) {
+        guard !espacioActual.isEmpty else { return }
+        var mapa = espaciosDePlanes()
+        guard mapa[planId] != espacioActual else { return }
+        mapa[planId] = espacioActual
+        UserDefaults.standard.set(mapa, forKey: claveEspacios)
+    }
+
+    /// De los planes que faltan, los que son de `espacio`. Los apuntados antes de haber
+    /// varios espacios (sin espacio) solo cuentan si este iPhone tiene uno solo: eran suyos.
+    nonisolated static func borradosDelEspacio(_ ids: [String], espacios: [String: String],
+                                               espacio: String, soloUnEspacio: Bool) -> [String] {
+        ids.filter { id in
+            if let dueno = espacios[id] { return dueno == espacio }
+            return soloUnEspacio
+        }
     }
 
     /// El evento del calendario ya no coincide con el plan (lo habéis cambiado).
@@ -311,10 +344,29 @@ extension Calendario {
     /// Si el otro borra un plan que tú tenías en el calendario, tu evento se quita también.
     /// Solo con acceso completo (nunca pregunta nada) y solo de hoy en adelante: lo que ya
     /// pasó se queda en el calendario. Hay que llamarla con los planes ya confirmados por la nube.
-    static func quitarPlanesBorrados(_ planes: [PlanSuelto], hoy: Date = Date()) async {
-        guard accesoCompleto else { return }
+    static func quitarPlanesBorrados(_ planes: [PlanSuelto], espacio: String, soloUnEspacio: Bool,
+                                     hoy: Date = Date()) async {
+        guard accesoCompleto, !espacio.isEmpty else { return }
         let claves = Array(UserDefaults.standard.dictionaryRepresentation().keys)
-        for id in idsBorrados(claves: claves, planes: planes) {
+        // Con un solo espacio, los planes de su calendario son suyos: se apuntan ya, para
+        // cuando haya más espacios.
+        if soloUnEspacio {
+            var mapa = espaciosDePlanes()
+            let apuntados = claves.compactMap { c -> String? in
+                guard c.hasPrefix("planes_calendario_"), c.hasSuffix("_registro") else { return nil }
+                return String(c.dropFirst("planes_calendario_".count).dropLast("_registro".count))
+            }
+            var cambiado = false
+            for id in apuntados where !id.isEmpty && mapa[id] == nil {
+                mapa[id] = espacio
+                cambiado = true
+            }
+            if cambiado { UserDefaults.standard.set(mapa, forKey: claveEspacios) }
+        }
+        let borrados = borradosDelEspacio(idsBorrados(claves: claves, planes: planes),
+                                          espacios: espaciosDePlanes(), espacio: espacio,
+                                          soloUnEspacio: soloUnEspacio)
+        for id in borrados {
             guard let r = registro(clavePlan(id)), r.hasta >= hoy.inicioDelDia else { continue }
             _ = try? await quitar(clave: clavePlan(id))
         }

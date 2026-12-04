@@ -527,6 +527,9 @@ struct Gasto: Identifiable, Codable {
     var porcentajePagador: Double = 50      // parte del gasto que corresponde a quien pagó (0–100)
     var reservaId: String = ""              // vuelo, tren o alojamiento del que es el precio ("" = gasto normal)
     var unidades: Int = 1                   // reservas: para cuántas personas es (el importe es el total)
+    /// Grupos de amigos: entre quiénes se reparte (a partes iguales). Vacío = como siempre
+    /// en pareja (porcentajePagador); en un grupo, entre todos (GastosGrupo.swift).
+    var repartoEntre: [String] = []
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, concepto, importe, importeOriginal, codigoDivisa, tasaAEuros
@@ -534,6 +537,7 @@ struct Gasto: Identifiable, Codable {
         case porcentajePagador
         case reservaId
         case unidades
+        case repartoEntre
     }
 
     /// Es el precio de una reserva (se edita también desde Reservas).
@@ -541,6 +545,9 @@ struct Gasto: Identifiable, Codable {
 
     /// Parte del gasto (en euros) que le corresponde a una persona.
     func parte(de miembroId: String) -> Double {
+        if !repartoEntre.isEmpty {
+            return repartoEntre.contains(miembroId) ? importe / Double(repartoEntre.count) : 0
+        }
         let pct = min(max(porcentajePagador, 0), 100) / 100
         return pagadoPorId == miembroId ? importe * pct : importe * (1 - pct)
     }
@@ -562,6 +569,7 @@ extension Gasto {
         porcentajePagador = c.valor(.porcentajePagador, 50.0)
         reservaId = c.valor(.reservaId, "")
         unidades = max(1, c.valor(.unidades, 1))
+        repartoEntre = c.valor(.repartoEntre, [String]())
     }
 }
 

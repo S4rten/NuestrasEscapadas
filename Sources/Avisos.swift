@@ -82,6 +82,8 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
     @Published var escapadaPendiente: AperturaEscapada? = nil
     /// Se ha tocado el aviso de un plan de un día: se abre ese plan (Próximas).
     @Published var planPendiente: String? = nil
+    /// El aviso tocado es de otro espacio de este iPhone: RaizView cambia a ese espacio.
+    @Published var espacioPendiente: String? = nil
 
     /// Lleva a donde dice el aviso tocado.
     func abrir(_ destino: DestinoAviso) {
@@ -142,8 +144,14 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
     /// Borra los avisos de la app y vuelve a programarlos con los datos actuales.
     func reprogramar(almacen: Almacen, miId: String) async {
+        // Cada espacio tiene los suyos («escapadas.@<código>.…»): al cambiar de espacio
+        // no se pierden los avisos de los otros.
+        let codigo = almacen.codigoActual
+        guard !codigo.isEmpty else { return }
+        let deEspacio = Avisos.prefijoEspacio(codigo)
         let pendientes = await centro.pendingNotificationRequests()
-        let nuestros = pendientes.map { $0.identifier }.filter { $0.hasPrefix(prefijo) }
+        let nuestros = pendientes.map { $0.identifier }
+            .filter { Avisos.esDeEsteEspacio($0, prefijoGeneral: prefijo, prefijoEspacio: deEspacio) }
         centro.removePendingNotificationRequests(withIdentifiers: nuestros)
 
         guard activo(ClaveAviso.activados) else { return }
@@ -166,12 +174,23 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             contenido.title = aviso.titulo
             contenido.body = aviso.cuerpo
             contenido.sound = .default
-            if let abrir = aviso.abrir { contenido.userInfo = ["abrir": abrir] }
+            var info: [String: String] = ["espacio": codigo]
+            if let abrir = aviso.abrir { info["abrir"] = abrir }
+            contenido.userInfo = info
             let partes = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: aviso.fecha)
             let disparador = UNCalendarNotificationTrigger(dateMatching: partes, repeats: false)
-            let peticion = UNNotificationRequest(identifier: prefijo + aviso.id, content: contenido, trigger: disparador)
+            let peticion = UNNotificationRequest(identifier: deEspacio + aviso.id, content: contenido, trigger: disparador)
             try? await centro.add(peticion)
         }
+    }
+
+    /// Al salir de un espacio: sus avisos ya no tienen que llegar a este iPhone.
+    func quitarAvisos(deEspacio codigo: String) async {
+        guard !codigo.isEmpty else { return }
+        let deEspacio = Avisos.prefijoEspacio(codigo)
+        let pendientes = await centro.pendingNotificationRequests()
+        let suyos = pendientes.map { $0.identifier }.filter { $0.hasPrefix(deEspacio) }
+        centro.removePendingNotificationRequests(withIdentifiers: suyos)
     }
 
     /// Todos los avisos que tocan con los datos actuales (sin filtrar los ya pasados).
@@ -500,11 +519,27 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let abrir = response.notification.request.content.userInfo["abrir"] as? String
-        if let destino = abrir.flatMap(DestinoAviso.init(texto:)) {
-            Task { @MainActor in Avisos.compartido.abrir(destino) }
+        let info = response.notification.request.content.userInfo
+        let abrir = info["abrir"] as? String
+        let espacio = info["espacio"] as? String
+        Task { @MainActor in
+            if let espacio = espacio, !espacio.isEmpty { Avisos.compartido.espacioPendiente = espacio }
+            if let destino = abrir.flatMap(DestinoAviso.init(texto:)) { Avisos.compartido.abrir(destino) }
         }
         completionHandler()
+    }
+
+    /// «escapadas.@<código>.»: el principio de los avisos de un espacio.
+    nonisolated static func prefijoEspacio(_ codigo: String) -> String {
+        "escapadas.@\(codigo)."
+    }
+
+    /// Los avisos que se quitan al reprogramar un espacio: los suyos y los de antes de
+    /// haber varios espacios («escapadas.vuelo-…», sin código), que eran del único que había.
+    nonisolated static func esDeEsteEspacio(_ id: String, prefijoGeneral: String, prefijoEspacio: String) -> Bool {
+        guard id.hasPrefix(prefijoGeneral) else { return false }
+        if id.hasPrefix(prefijoEspacio) { return true }
+        return !id.hasPrefix(prefijoGeneral + "@")
     }
 }
 

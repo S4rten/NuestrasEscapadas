@@ -1,9 +1,16 @@
 import SwiftUI
 
 /// Primera pantalla: cada persona escribe su nombre y crea o se une al espacio compartido.
+/// Con `anadiendo`, es la hoja para añadir otro espacio (los amigos…) sin salir del actual.
 struct BienvenidaView: View {
     @EnvironmentObject var sesion: Sesion
     @Environment(Almacen.self) var almacen
+    @Environment(\.dismiss) private var dismiss
+    var anadiendo = false
+
+    @State private var tipo: TipoEspacio = .pareja
+    @State private var titulo = ""
+    @State private var emoji = ""
 
     enum Modo: String, CaseIterable, Identifiable {
         case crear = "Crear espacio nuevo"
@@ -55,7 +62,7 @@ struct BienvenidaView: View {
                 }
 
                 Section("Tu nombre") {
-                    TextField("Cómo te ve tu pareja (ej: Álex)", text: $nombre)
+                    TextField(anadiendo ? "Cómo te ven en este espacio (ej: Álex)" : "Cómo te ve tu pareja (ej: Álex)", text: $nombre)
                         .textInputAutocapitalization(.words)
                         .listRowBackground(Tema.tarjeta)
                 }
@@ -70,6 +77,7 @@ struct BienvenidaView: View {
                     .listRowBackground(Tema.tarjeta)
 
                     if modo == .crear {
+                        datosEspacioNuevo
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Código de vuestro espacio")
                                 .font(.caption)
@@ -78,7 +86,9 @@ struct BienvenidaView: View {
                                 .font(.title3.bold().monospaced())
                                 .foregroundStyle(Tema.coral)
                                 .textSelection(.enabled)
-                            Text("Tu pareja tendrá que escribir este código en su iPhone. Podrás volver a verlo en Ajustes.")
+                            Text(tipo == .grupo
+                                 ? "Cada amigo tendrá que escribir este código en su iPhone. Podrás volver a verlo en Ajustes."
+                                 : "Tu pareja tendrá que escribir este código en su iPhone. Podrás volver a verlo en Ajustes.")
                                 .font(.caption)
                                 .foregroundStyle(Tema.tintaSuave)
                         }
@@ -94,7 +104,7 @@ struct BienvenidaView: View {
                     Text("Espacio compartido")
                 } footer: {
                     if modo == .unirme {
-                        Text("Pídele el código a tu pareja: lo ve en Ajustes (el círculo de arriba a la izquierda).")
+                        Text("Pide el código a quien creó el espacio: lo ve en Ajustes (el círculo de arriba a la izquierda).")
                     }
                 }
 
@@ -109,7 +119,7 @@ struct BienvenidaView: View {
                 // Espacio cerrado: pedir permiso a tu pareja (PedirEntrada.swift).
                 if accesoDenegado && modo == .unirme {
                     Section {
-                        TarjetaPedirEntrada(codigo: Sesion.normalizar(codigoIntroducido), miId: sesion.miId,
+                        TarjetaPedirEntrada(codigo: Sesion.normalizar(codigoIntroducido), miId: sesion.idBase,
                                             nombre: nombre.recortado, reconectar: false)
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
@@ -135,10 +145,19 @@ struct BienvenidaView: View {
                 }
             }
             .fondoPapel()
-            .navigationTitle("Bienvenidos")
+            .navigationTitle(anadiendo ? "Otro espacio" : "Bienvenidos")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if anadiendo {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancelar") { dismiss() }
+                    }
+                }
+            }
             .onAppear {
                 if nombre.isEmpty { nombre = sesion.miNombre }
+                // Quien ya tiene su espacio de pareja suele añadir uno de amigos.
+                if anadiendo && sesion.espacios.contains(where: { $0.tipo == .pareja }) { tipo = .grupo }
             }
             // Ya le han dejado entrar: se sigue como al pulsar «Unirme» («¿Quién eres?»).
             .onChange(of: almacen.peticion) { _, nueva in
@@ -164,17 +183,46 @@ struct BienvenidaView: View {
         }
     }
 
+    /// Crear: con quién es el espacio, su título y su emoji (los ven todos).
+    @ViewBuilder
+    private var datosEspacioNuevo: some View {
+        Picker("Con quién", selection: $tipo) {
+            ForEach(TipoEspacio.allCases) { t in
+                Text(t.etiqueta).tag(t)
+            }
+        }
+        .listRowBackground(Tema.tarjeta)
+        HStack(spacing: 10) {
+            TextField(tipo.emojiPorDefecto, text: $emoji)
+                .frame(width: 44)
+                .multilineTextAlignment(.center)
+                .onChange(of: emoji) { _, nuevo in
+                    if nuevo.count > 1, let ultimo = nuevo.last { emoji = String(ultimo) }
+                }
+            TextField(tipo.tituloPorDefecto, text: $titulo)
+                .textInputAutocapitalization(.sentences)
+        }
+        .listRowBackground(Tema.tarjeta)
+    }
+
     private func continuar() {
         mensajeError = nil
         if modo == .crear {
-            sesion.entrar(nombre: nombre, codigo: codigoNuevo)
+            sesion.entrar(nombre: nombre, codigo: codigoNuevo, nuevo: true, tipo: tipo, titulo: titulo, emoji: emoji)
+            if anadiendo { dismiss() }
             return
         }
         let codigo = Sesion.normalizar(codigoIntroducido)
+        // Ya está en este iPhone: solo se abre.
+        if anadiendo && sesion.espacios.contains(where: { $0.codigo == codigo }) {
+            sesion.cambiar(a: codigo)
+            dismiss()
+            return
+        }
         consultando = true
         Task {
             do {
-                let encontrados = try await almacen.consultarMiembros(codigo: codigo, miId: sesion.miId, nombre: nombre.recortado)
+                let encontrados = try await almacen.consultarMiembros(codigo: codigo, miId: sesion.idBase, nombre: nombre.recortado)
                 consultando = false
                 accesoDenegado = false
                 if encontrados.isEmpty {
@@ -193,9 +241,12 @@ struct BienvenidaView: View {
 
     private func entrarComo(_ miembro: Miembro) {
         sesion.entrar(nombre: miembro.nombre, codigo: codigoIntroducido, id: miembro.id)
+        if anadiendo { dismiss() }
     }
 
+    /// Unirse a un código en el que aún no hay nadie: se crea con lo elegido.
     private func entrarNuevo() {
         sesion.entrar(nombre: nombre, codigo: codigoIntroducido)
+        if anadiendo { dismiss() }
     }
 }

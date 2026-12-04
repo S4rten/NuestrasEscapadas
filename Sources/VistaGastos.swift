@@ -21,6 +21,52 @@ struct GastosSecciones: View {
         SeccionPresupuesto(escapada: escapada, gastado: resumen.total, hoja: $hoja, deReservas: totalReservas)
 
         Section {
+            if almacen.esGrupo {
+                // Grupo de amigos: lo de cada persona y quién paga a quién (GastosGrupo.swift).
+                ResumenGastosGrupo(escapada: escapada, gastos: gastos)
+            } else {
+                resumenPareja(resumen, pareja: pareja, hayPareja: hayPareja, totalReservas: totalReservas)
+            }
+
+            ForEach(gastos) { gasto in
+                filaGasto(gasto)
+                    .contentShape(Rectangle())
+                    .onTapGesture { hoja = .gasto(gasto) }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            almacen.borrarConDeshacer(id: gasto.id, de: .gastos, texto: "Gasto borrado")
+                        } label: {
+                            Label("Borrar", systemImage: "trash")
+                        }
+                    }
+            }
+
+            Button {
+                hoja = .gasto(nil)
+            } label: {
+                Label("Añadir gasto compartido", systemImage: "eurosign.circle.fill")
+            }
+        } header: {
+            CabeceraSeccion(titulo: "Gastos compartidos")
+        } footer: {
+            Text(almacen.esGrupo
+                 ? "Cada gasto se reparte a partes iguales entre quienes elijáis al añadirlo. «Pagado» apunta un pago para quedar en paz (no cuenta como gasto). Toca un gasto para editarlo y desliza para borrarlo."
+                 : "Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en Reservas (vuelos, trenes, alojamientos y entradas) aparecen aquí solos, con el total de todas las personas.")
+        }
+
+        SeccionPagosPareja(escapada: escapada)
+
+        // Presupuesto repartido por categorías, con sus barras (PresupuestoCategorias.swift).
+        SeccionPresupuestoCategorias(escapada: escapada, gastos: gastos)
+
+        if !gastos.isEmpty {
+            SeccionGastosPorDia(escapada: escapada, gastos: gastos)
+        }
+    }
+
+    /// Pareja: el total, lo que ha pagado cada uno, el saldo y «Saldar cuentas» (como siempre).
+    @ViewBuilder
+    private func resumenPareja(_ resumen: ResumenGastos, pareja: String, hayPareja: Bool, totalReservas: Double) -> some View {
             VStack(alignment: .leading, spacing: 12) {
                 // El total en grande, como la cifra de un reportaje.
                 VStack(alignment: .leading, spacing: 4) {
@@ -70,39 +116,6 @@ struct GastosSecciones: View {
             if hayPareja && abs(resumen.saldo) >= 0.01 {
                 FilaSaldarCuentas(escapada: escapada, saldo: resumen.saldo)
             }
-
-            ForEach(gastos) { gasto in
-                filaGasto(gasto)
-                    .contentShape(Rectangle())
-                    .onTapGesture { hoja = .gasto(gasto) }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            almacen.borrarConDeshacer(id: gasto.id, de: .gastos, texto: "Gasto borrado")
-                        } label: {
-                            Label("Borrar", systemImage: "trash")
-                        }
-                    }
-            }
-
-            Button {
-                hoja = .gasto(nil)
-            } label: {
-                Label("Añadir gasto compartido", systemImage: "eurosign.circle.fill")
-            }
-        } header: {
-            CabeceraSeccion(titulo: "Gastos compartidos")
-        } footer: {
-            Text("Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en Reservas (vuelos, trenes, alojamientos y entradas) aparecen aquí solos, con el total de todas las personas.")
-        }
-
-        SeccionPagosPareja(escapada: escapada)
-
-        // Presupuesto repartido por categorías, con sus barras (PresupuestoCategorias.swift).
-        SeccionPresupuestoCategorias(escapada: escapada, gastos: gastos)
-
-        if !gastos.isEmpty {
-            SeccionGastosPorDia(escapada: escapada, gastos: gastos)
-        }
     }
 
     /// "620,00 € por persona", o lo de cada uno si el reparto no es a medias.
@@ -146,6 +159,7 @@ struct GastosSecciones: View {
 
     /// "Todo de Ana", "Todo de Eric" o "Reparto 70 / 30" (nil si es a medias).
     private func textoRepartoConNombres(_ gasto: Gasto) -> String? {
+        if almacen.esGrupo { return textoRepartoGrupo(gasto) }
         let pagueYo = gasto.pagadoPorId == sesion.miId
         let pagador = pagueYo ? sesion.miNombre : almacen.nombre(de: gasto.pagadoPorId, miId: sesion.miId)
         let otro = pagueYo ? almacen.nombreDePareja(miId: sesion.miId) : sesion.miNombre
@@ -155,6 +169,15 @@ struct GastosSecciones: View {
         case .todoElOtro: return "Todo de \(otro)"
         case .personalizado: return textoRepartoCorto(gasto.porcentajePagador)
         }
+    }
+
+    /// Grupo: «Entre Ana y Luis» si no es entre todos (nil si es entre todos).
+    private func textoRepartoGrupo(_ gasto: Gasto) -> String? {
+        let todos = almacen.miembros.map(\.id)
+        let entre = CuentasGrupo.participantes(gasto, todos: todos)
+        if Set(entre) == Set(todos) { return nil }
+        let nombres = entre.map { $0 == sesion.miId ? sesion.miNombre : almacen.nombre(de: $0, miId: sesion.miId) }
+        return entre.count == 1 ? "Solo de \(nombres[0])" : "Entre \(Almacen.listaDeNombres(nombres))"
     }
 
     /// "🎫 Precio de una reserva" o, si es para varias personas, "🎫 Reserva: 2 personas × 120,00 €".
@@ -229,6 +252,8 @@ struct FormularioGasto: View {
     @State private var fecha: Date
     @State private var porcentajePagador: Double = 50
     @State private var modoReparto: ModoReparto = .aMedias
+    /// Grupo de amigos: entre quiénes se reparte (GastosGrupo.swift).
+    @State private var repartoEntre: Set<String> = []
     // Tasa oficial del día del gasto (BCE) para gastos de días anteriores.
     @State private var tasaSugerida = ""              // la última tasa puesta sola (si la cambias tú, no se pisa)
     @State private var tasaDelDia: TasaDelDia? = nil
@@ -248,6 +273,7 @@ struct FormularioGasto: View {
             _fecha = State(initialValue: g.fecha)
             _porcentajePagador = State(initialValue: g.porcentajePagador)
             _modoReparto = State(initialValue: ModoReparto.para(g.porcentajePagador))
+            _repartoEntre = State(initialValue: Set(g.repartoEntre))
         } else {
             _concepto = State(initialValue: "")
             _importeTexto = State(initialValue: "")
@@ -272,7 +298,7 @@ struct FormularioGasto: View {
     private var equivalenteEuros: Double { importe * tasa }
 
     private var puedeGuardar: Bool {
-        !concepto.recortado.isEmpty && importe > 0 && tasa > 0
+        !concepto.recortado.isEmpty && importe > 0 && tasa > 0 && (!almacen.esGrupo || !repartoEntre.isEmpty)
     }
 
     private var divisasSugeridas: [String] {
@@ -290,7 +316,7 @@ struct FormularioGasto: View {
         }
         // Si se edita un gasto pagado por alguien que ya no está en la lista, se conserva.
         if !pagadoPorId.isEmpty && !lista.contains(where: { $0.id == pagadoPorId }) {
-            lista.append(Miembro(id: pagadoPorId, nombre: "Pareja"))
+            lista.append(Miembro(id: pagadoPorId, nombre: almacen.nombre(de: pagadoPorId, miId: sesion.miId)))
         }
         return lista
     }
@@ -357,27 +383,15 @@ struct FormularioGasto: View {
                 }
 
                 Section {
-                    Picker("¿Quién pagó?", selection: $pagadoPorId) {
-                        ForEach(pagadores) { p in
-                            Text(p.nombre).tag(p.id)
+                    if almacen.esGrupo {
+                        // Con varios amigos, un desplegable (los botones no caben).
+                        Picker("¿Quién pagó?", selection: $pagadoPorId) {
+                            ForEach(pagadores) { p in
+                                Text(p.nombre).tag(p.id)
+                            }
                         }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Picker("Reparto", selection: repartoPorPersona) {
-                        Text("A medias").tag("aMedias")
-                        Text(sesion.miNombre).tag(sesion.miId)
-                        Text(otraPersona.nombre).tag(otraPersona.id)
-                        Text(ModoReparto.personalizado.etiqueta).tag("personalizado")
-                    }
-
-                    if modoReparto == .personalizado {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Slider(value: $porcentajePagador, in: 0...100, step: 5)
-                            Text("Quien paga: \(Int(porcentajePagador.rounded())) % · La otra persona: \(100 - Int(porcentajePagador.rounded())) %")
-                                .font(.caption)
-                                .foregroundStyle(Tema.tintaSuave)
-                        }
+                    } else {
+                        repartoPareja
                     }
 
                     Picker("Categoría", selection: $categoria) {
@@ -390,9 +404,13 @@ struct FormularioGasto: View {
                 } header: {
                     Text("Reparto y categoría")
                 } footer: {
-                    if let texto = textoPieReparto {
+                    if !almacen.esGrupo, let texto = textoPieReparto {
                         Text(texto)
                     }
+                }
+
+                if almacen.esGrupo {
+                    SelectorRepartoGrupo(seleccion: $repartoEntre, importe: equivalenteEuros)
                 }
             }
             .onChange(of: modoReparto) { _, nuevo in
@@ -415,6 +433,15 @@ struct FormularioGasto: View {
                     if pagadoPorId.isEmpty { pagadoPorId = sesion.miId }
                     aplicarTasaSugerida()
                 }
+                // Grupo: por defecto, entre todos (también en los gastos de antes, sin lista).
+                if almacen.esGrupo && repartoEntre.isEmpty {
+                    let todos = almacen.miembros.map(\.id)
+                    if let g = existente {
+                        repartoEntre = Set(CuentasGrupo.participantes(g, todos: todos))
+                    } else {
+                        repartoEntre = Set(todos.isEmpty ? [sesion.miId] : todos)
+                    }
+                }
             }
             .onChange(of: divisa) { _, _ in
                 cambioFechaODivisa = true
@@ -434,6 +461,33 @@ struct FormularioGasto: View {
                     Button(existente == nil ? "Añadir" : "Guardar") { guardar() }
                         .disabled(!puedeGuardar)
                 }
+            }
+        }
+    }
+
+    /// Pareja: quién pagó (botones), a medias / todo de uno / personalizado.
+    @ViewBuilder
+    private var repartoPareja: some View {
+        Picker("¿Quién pagó?", selection: $pagadoPorId) {
+            ForEach(pagadores) { p in
+                Text(p.nombre).tag(p.id)
+            }
+        }
+        .pickerStyle(.segmented)
+
+        Picker("Reparto", selection: repartoPorPersona) {
+            Text("A medias").tag("aMedias")
+            Text(sesion.miNombre).tag(sesion.miId)
+            Text(otraPersona.nombre).tag(otraPersona.id)
+            Text(ModoReparto.personalizado.etiqueta).tag("personalizado")
+        }
+
+        if modoReparto == .personalizado {
+            VStack(alignment: .leading, spacing: 4) {
+                Slider(value: $porcentajePagador, in: 0...100, step: 5)
+                Text("Quien paga: \(Int(porcentajePagador.rounded())) % · La otra persona: \(100 - Int(porcentajePagador.rounded())) %")
+                    .font(.caption)
+                    .foregroundStyle(Tema.tintaSuave)
             }
         }
     }
@@ -565,7 +619,13 @@ struct FormularioGasto: View {
         g.pagadoPorId = pagadoPorId.isEmpty ? sesion.miId : pagadoPorId
         g.categoria = categoria
         g.fecha = fecha
-        g.porcentajePagador = min(max(porcentajePagador, 0), 100)
+        if almacen.esGrupo {
+            // Grupo: a partes iguales entre los marcados (el porcentaje ya no cuenta).
+            g.repartoEntre = repartoEntre.sorted()
+            g.porcentajePagador = 50
+        } else {
+            g.porcentajePagador = min(max(porcentajePagador, 0), 100)
+        }
         almacen.guardar(g, en: .gastos)
         dismiss()
     }

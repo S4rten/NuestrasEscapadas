@@ -175,7 +175,7 @@ struct DiagnosticoView: View {
         Section {
             if !CopiaAutomatica.activada {
                 fila("Copia automática", "Desactivada", mal: true)
-            } else if let ultima = CopiaAutomatica.ultima {
+            } else if let ultima = CopiaAutomatica.ultima(codigo: almacen.codigoActual) {
                 fila("Última copia automática", cuando(ultima), mal: Date().timeIntervalSince(ultima) > 8 * 24 * 3600)
             } else {
                 fila("Última copia automática", "Todavía ninguna", mal: false)

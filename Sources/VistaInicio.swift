@@ -26,8 +26,13 @@ struct InicioView: View {
         TabView(selection: $pestana) {
             NavigationStack(path: $rutaProximas) {
                 ProximasView(mostrandoNueva: $mostrandoNueva)
-                    .navigationTitle("Escapadas")
+                    // Con varios espacios, el título dice en cuál estás («Escapadas con amigos»).
+                    .navigationTitle(sesion.espacios.count > 1 ? (sesion.espacioActual?.tituloVisible ?? "Escapadas") : "Escapadas")
                     .toolbar {
+                        // Cambiar de espacio (la pareja, los amigos…) o añadir otro (Espacios.swift).
+                        ToolbarItem(placement: .topBarLeading) {
+                            SelectorEspacio()
+                        }
                         ToolbarItem(placement: .topBarLeading) {
                             Button {
                                 mostrandoAjustes = true

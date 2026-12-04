@@ -30,9 +30,13 @@ struct AjustesView: View {
         let nombres = almacen.miembros.map { $0.nombre.recortado }.filter { !$0.isEmpty }
         switch nombres.count {
         case 0: return "Vuestro espacio compartido"
-        case 2: return "\(nombres[0]) y \(nombres[1])"
-        default: return nombres.joined(separator: ", ")
+        default: return Almacen.listaDeNombres(nombres)
         }
+    }
+
+    /// Al salir se abre el siguiente espacio del iPhone (si hay otro).
+    private var siguienteEspacio: EspacioGuardado? {
+        sesion.espacios.first(where: { $0.codigo != sesion.codigo })
     }
 
     var body: some View {
@@ -43,7 +47,9 @@ struct AjustesView: View {
                     HStack(spacing: 14) {
                         SelloMarca(lado: 56)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Nuestras Escapadas")
+                            Text(sesion.espacios.count > 1
+                                 ? "\(sesion.espacioActual?.emojiVisible ?? "") \(sesion.espacioActual?.tituloVisible ?? "Nuestras Escapadas")"
+                                 : "Nuestras Escapadas")
                                 .font(.titular(.title3))
                                 .foregroundStyle(Tema.tinta)
                             Text(textoMiembros)
@@ -56,6 +62,9 @@ struct AjustesView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
+
+                // Título, emoji y pareja o grupo de amigos (Espacios.swift).
+                SeccionEspacio()
 
                 Section("Sincronización") {
                     HStack {
@@ -131,12 +140,15 @@ struct AjustesView: View {
                         .buttonStyle(.borderless)
                     }
                     ShareLink(item: "Únete a nuestras escapadas con este código: \(sesion.codigo)") {
-                        Label("Compartir código con mi pareja", systemImage: "square.and.arrow.up")
+                        Label(almacen.esGrupo ? "Compartir código con el grupo" : "Compartir código con mi pareja",
+                              systemImage: "square.and.arrow.up")
                     }
                 } header: {
                     Text("Código del espacio")
                 } footer: {
-                    Text("Tu pareja lo escribe al abrir la app por primera vez. No lo publiques. Cuando estéis los dos dentro, cierra el espacio en «Seguridad» y nadie más podrá entrar aunque tenga el código.")
+                    Text(almacen.esGrupo
+                         ? "Cada amigo lo escribe al abrir la app (o en «Añadir otro espacio» si ya la usa). No lo publiquéis. Cuando estéis todos dentro, cerrad el espacio en «Seguridad» y nadie más podrá entrar aunque tenga el código."
+                         : "Tu pareja lo escribe al abrir la app por primera vez. No lo publiques. Cuando estéis los dos dentro, cierra el espacio en «Seguridad» y nadie más podrá entrar aunque tenga el código.")
                 }
 
                 Section("Miembros") {
@@ -158,7 +170,7 @@ struct AjustesView: View {
                         }
                     }
                     if !almacen.hayPareja(miId: sesion.miId) && !almacen.miembros.isEmpty {
-                        Text("Aún no se ha unido tu pareja. Pásale el código de arriba.")
+                        Text(almacen.esGrupo ? "Aún no se ha unido nadie más. Pasad el código de arriba." : "Aún no se ha unido tu pareja. Pásale el código de arriba.")
                             .font(.caption)
                             .foregroundStyle(Tema.tintaSuave)
                     }
@@ -224,7 +236,8 @@ struct AjustesView: View {
                         Label("Salir de este espacio", systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 } footer: {
-                    Text("No borra ningún viaje: siguen guardados en la nube. Podrás volver a entrar con el código.")
+                    Text(siguienteEspacio.map { "No borra ningún viaje: siguen guardados en la nube. Podrás volver a entrar con el código. Se abrirá «\($0.tituloVisible)»." }
+                         ?? "No borra ningún viaje: siguen guardados en la nube. Podrás volver a entrar con el código.")
                 }
             }
             .fondoPapel()
@@ -246,6 +259,8 @@ struct AjustesView: View {
             }
             .confirmationDialog("¿Salir de este espacio?", isPresented: $confirmandoSalida, titleVisibility: .visible) {
                 Button("Salir", role: .destructive) {
+                    let codigoQueSeVa = sesion.codigo
+                    Task { await Avisos.compartido.quitarAvisos(deEspacio: codigoQueSeVa) }
                     almacen.desconectar()
                     sesion.salir()
                     dismiss()
@@ -266,6 +281,19 @@ struct SeccionSeguridad: View {
     @Environment(Almacen.self) var almacen
     @EnvironmentObject var sesion: Sesion
     @State private var revocando: Acceso? = nil
+
+    private var textoPieSeguridad: String {
+        if almacen.espacioCerrado {
+            return "🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Si cambiáis de iPhone o reinstaláis la app, el iPhone nuevo puede pedir permiso: aquí y en Próximas sale su petición, con un número para comprobar que es vuestro."
+        }
+        if almacen.esGrupo {
+            return "🔓 Abierto: cualquiera con el código puede unirse. Un grupo no se cierra solo: cerradlo cuando estéis todos dentro. Desliza un iPhone para quitarle el acceso."
+        }
+        if almacen.cierreAutomaticoHecho {
+            return "🔓 Abierto: cualquiera con el código puede unirse. Ya se cerró solo una vez; ahora lo habéis abierto vosotros y no se volverá a cerrar solo. Desliza un iPhone para quitarle el acceso."
+        }
+        return "🔓 Abierto: cualquiera con el código puede unirse. Se cerrará solo en cuanto estéis los dos dentro. Desliza un iPhone para quitarle el acceso."
+    }
 
     var body: some View {
         let cerrado = Binding(
@@ -309,11 +337,7 @@ struct SeccionSeguridad: View {
         } header: {
             Text("Seguridad")
         } footer: {
-            Text(almacen.espacioCerrado
-                 ? "🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Si cambiáis de iPhone o reinstaláis la app, el iPhone nuevo puede pedir permiso: aquí y en Próximas sale su petición, con un número para comprobar que es vuestro."
-                 : (almacen.cierreAutomaticoHecho
-                    ? "🔓 Abierto: cualquiera con el código puede unirse. Ya se cerró solo una vez; ahora lo habéis abierto vosotros y no se volverá a cerrar solo. Desliza un iPhone para quitarle el acceso."
-                    : "🔓 Abierto: cualquiera con el código puede unirse. Se cerrará solo en cuanto estéis los dos dentro. Desliza un iPhone para quitarle el acceso."))
+            Text(textoPieSeguridad)
         }
         .confirmationDialog("¿Quitar el acceso a este iPhone?", isPresented: Binding(
             get: { revocando != nil },

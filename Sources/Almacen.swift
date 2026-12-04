@@ -93,6 +93,15 @@ final class Almacen {
     private(set) var cierreAutomaticoHecho = false
     /// El documento del espacio ya ha llegado de la nube (no solo de la copia del iPhone).
     private(set) var espacioConfirmado = false
+    /// Pareja o grupo de amigos (campo `tipo` del espacio; sin él, pareja).
+    private(set) var tipoEspacio: TipoEspacio = .pareja
+    /// Título y emoji del espacio (campos `titulo` y `emoji`; vacíos = los de su tipo).
+    private(set) var tituloEspacio = ""
+    private(set) var emojiEspacio = ""
+    /// En un grupo, los gastos se reparten entre varias personas (GastosGrupo.swift).
+    var esGrupo: Bool { tipoEspacio == .grupo }
+    /// El código del espacio conectado ahora ("" si ninguno).
+    var codigoActual: String { codigo }
     /// Clave gratuita de AeroDataBox (RapidAPI) para traer horarios de vuelos.
     /// Va en el documento del espacio, así la usan los dos iPhones.
     private(set) var claveVuelos = ""
@@ -335,8 +344,23 @@ final class Almacen {
     // Con el espacio cerrado, un iPhone nuevo puede pedir permiso (PedirEntrada.swift).
 
     /// ¿Toca cerrarlo solo? Con 2 personas o más, abierto y sin haberlo hecho antes.
-    nonisolated static func tocaCerrarSolo(personas: Int, cerrado: Bool, yaHecho: Bool) -> Bool {
-        personas >= 2 && !cerrado && !yaHecho
+    /// Un grupo de amigos nunca se cierra solo: no se sabe cuántos vais a ser.
+    nonisolated static func tocaCerrarSolo(personas: Int, cerrado: Bool, yaHecho: Bool, esGrupo: Bool = false) -> Bool {
+        !esGrupo && personas >= 2 && !cerrado && !yaHecho
+    }
+
+    /// Sube el título, el emoji y el tipo del espacio (al crearlo o al cambiarlos en Ajustes).
+    func guardarDatosEspacio(titulo: String, emoji: String, tipo: TipoEspacio) {
+        guard !codigo.isEmpty else { return }
+        tituloEspacio = titulo.recortado
+        emojiEspacio = emoji.recortado
+        tipoEspacio = tipo
+        Firestore.firestore().collection("parejas").document(codigo)
+            .setData(["titulo": titulo.recortado, "emoji": emoji.recortado, "tipo": tipo.rawValue], merge: true) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "guardar los datos del espacio") }
+                }
+            }
     }
 
     /// Lo cierra si ya estáis los dos. Solo con el espacio ya leído de la nube (no de la
@@ -344,7 +368,8 @@ final class Almacen {
     func cerrarSiYaEstaisLosDos() {
         guard !codigo.isEmpty, espacioConfirmado, nubeConfirmada else { return }
         let personas = Set(miembros.map(\.id)).count
-        guard Almacen.tocaCerrarSolo(personas: personas, cerrado: espacioCerrado, yaHecho: cierreAutomaticoHecho) else { return }
+        guard Almacen.tocaCerrarSolo(personas: personas, cerrado: espacioCerrado, yaHecho: cierreAutomaticoHecho,
+                                     esGrupo: esGrupo) else { return }
         cierreAutomaticoHecho = true
         espacioCerrado = true
         Firestore.firestore().collection("parejas").document(codigo)
@@ -593,6 +618,9 @@ final class Almacen {
         espacioCerrado = false
         cierreAutomaticoHecho = false
         espacioConfirmado = false
+        tipoEspacio = .pareja
+        tituloEspacio = ""
+        emojiEspacio = ""
         claveVuelos = ""
         claveMapas = ""
         novedadesLimpiadas = false
@@ -780,10 +808,16 @@ final class Almacen {
             let clave = (snapshot?.data()?["claveVuelos"] as? String) ?? ""
             let mapas = (snapshot?.data()?["claveMapas"] as? String) ?? ""
             let automatico = (snapshot?.data()?["cierreAutomatico"] as? Bool) ?? false
+            let tipo = TipoEspacio(rawValue: (snapshot?.data()?["tipo"] as? String) ?? "") ?? .pareja
+            let titulo = (snapshot?.data()?["titulo"] as? String) ?? ""
+            let emoji = (snapshot?.data()?["emoji"] as? String) ?? ""
             let deLaNube = snapshot != nil && snapshot?.metadata.isFromCache == false
             Task { @MainActor in
                 guard let self = self else { return }
                 if deLaNube { self.espacioConfirmado = true }
+                if self.tipoEspacio != tipo { self.tipoEspacio = tipo }
+                if self.tituloEspacio != titulo { self.tituloEspacio = titulo }
+                if self.emojiEspacio != emoji { self.emojiEspacio = emoji }
                 if self.cierreAutomaticoHecho != automatico { self.cierreAutomaticoHecho = automatico }
                 if self.espacioCerrado != cerrado { self.espacioCerrado = cerrado }
                 if self.claveVuelos != clave { self.claveVuelos = clave }
@@ -845,11 +879,20 @@ final class Almacen {
     func nombre(de id: String, miId: String) -> String {
         // También para uno mismo: el nombre que sale en Miembros (en vez de "Tú").
         if id == miId { return miembros.first(where: { $0.id == id })?.nombre ?? "Tú" }
-        return miembros.first(where: { $0.id == id })?.nombre ?? "Tu pareja"
+        return miembros.first(where: { $0.id == id })?.nombre ?? (esGrupo ? "Alguien" : "Tu pareja")
     }
 
+    /// El nombre de la otra persona. En un grupo, los de los demás («Ana, Luis y Marta»).
     func nombreDePareja(miId: String) -> String {
-        miembros.first(where: { $0.id != miId })?.nombre ?? "Tu pareja"
+        let otros = miembros.filter { $0.id != miId }.map(\.nombre)
+        if esGrupo && otros.count > 1 { return Almacen.listaDeNombres(otros) }
+        return otros.first ?? (esGrupo ? "Los demás" : "Tu pareja")
+    }
+
+    /// «Ana», «Ana y Luis», «Ana, Luis y Marta».
+    nonisolated static func listaDeNombres(_ nombres: [String]) -> String {
+        guard nombres.count > 1 else { return nombres.first ?? "" }
+        return nombres.dropLast().joined(separator: ", ") + " y " + (nombres.last ?? "")
     }
 
     func hayPareja(miId: String) -> Bool {

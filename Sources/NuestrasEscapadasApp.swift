@@ -68,13 +68,30 @@ struct RaizView: View {
                 BienvenidaView()
             } else {
                 InicioView()
+                    // Al cambiar de espacio (Espacios.swift) todo empieza de cero: pestañas,
+                    // pantallas abiertas y hojas.
+                    .id(sesion.codigo)
                     // «Plan borrado · Deshacer» (AvisoDeshacer.swift), encima de las pestañas.
                     .overlay(alignment: .bottom) {
                         AvisoDeshacer()
                             .padding(.bottom, 58)
                     }
                     .task(id: sesion.codigo) {
+                        Calendario.espacioActual = sesion.codigo
                         await almacen.conectar(codigo: sesion.codigo, miId: sesion.miId, miNombre: sesion.miNombre)
+                    }
+                    // Título, emoji y tipo del espacio: lo creado aquí se sube; lo de la nube se
+                    // copia en la lista del iPhone (para el selector de espacios).
+                    .task(id: "\(sesion.codigo)|\(almacen.espacioConfirmado)|\(almacen.tipoEspacio.rawValue)|\(almacen.tituloEspacio)|\(almacen.emojiEspacio)") {
+                        guard almacen.espacioConfirmado, almacen.codigoActual == sesion.codigo,
+                              let e = sesion.espacioActual else { return }
+                        if e.datosPorSubir {
+                            almacen.guardarDatosEspacio(titulo: e.titulo, emoji: e.emoji, tipo: e.tipo)
+                            sesion.marcarDatosSubidos(codigo: e.codigo)
+                        } else {
+                            sesion.actualizarDatos(codigo: e.codigo, titulo: almacen.tituloEspacio,
+                                                   emoji: almacen.emojiEspacio, tipo: almacen.tipoEspacio)
+                        }
                     }
                     .task {
                         await divisas.actualizarSiHaceFalta()
@@ -93,7 +110,8 @@ struct RaizView: View {
                         guard almacen.nubeConfirmada else { return }
                         try? await Task.sleep(nanoseconds: 2_000_000_000)
                         if Task.isCancelled || !almacen.nubeConfirmada { return }
-                        await Calendario.quitarPlanesBorrados(almacen.planes)
+                        await Calendario.quitarPlanesBorrados(almacen.planes, espacio: sesion.codigo,
+                                                              soloUnEspacio: sesion.espacios.count <= 1)
                     }
                     // Un plan sorpresa se desvela justo a su hora (PlanesSueltos.swift).
                     .task(id: almacen.proximaRevelacion) {
@@ -145,7 +163,10 @@ struct RaizView: View {
         .onAppear {
             // Que los avisos también se vean con la app abierta.
             Avisos.compartido.configurar()
+            abrirEspacioDelAviso()
         }
+        // Un aviso de otro espacio (los amigos, la pareja…): primero se cambia a ese espacio.
+        .onChange(of: avisos.espacioPendiente) { _, _ in abrirEspacioDelAviso() }
         // Un día nuevo (al volver a la app otro día, a medianoche con la app abierta o al
         // cambiar de zona horaria): Próximas, el Plan y los avisos se ponen al día.
         .onChange(of: fase) { _, nueva in
@@ -156,6 +177,14 @@ struct RaizView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             almacen.comprobarDia()
+        }
+    }
+
+    private func abrirEspacioDelAviso() {
+        guard let c = avisos.espacioPendiente else { return }
+        avisos.espacioPendiente = nil
+        if c != sesion.codigo && sesion.espacios.contains(where: { $0.codigo == c }) {
+            sesion.cambiar(a: c)
         }
     }
 }

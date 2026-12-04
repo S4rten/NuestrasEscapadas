@@ -24,7 +24,7 @@ struct ListaSecciones: View {
 
     private var opciones: [OpcionAsignacion] {
         var lista = [
-            OpcionAsignacion(id: "", etiqueta: "Ambos"),
+            OpcionAsignacion(id: "", etiqueta: almacen.esGrupo ? "Todos" : "Ambos"),
             OpcionAsignacion(id: sesion.miId, etiqueta: sesion.miNombre)
         ]
         for miembro in almacen.miembros where miembro.id != sesion.miId {
@@ -34,9 +34,24 @@ struct ListaSecciones: View {
     }
 
     private func etiquetaAsignacion(_ id: String) -> String {
-        if id.isEmpty { return "Ambos" }
+        if id.isEmpty { return almacen.esGrupo ? "Todos" : "Ambos" }
         if id == sesion.miId { return sesion.miNombre }
-        return almacen.miembros.first(where: { $0.id == id })?.nombre ?? "Pareja"
+        return almacen.miembros.first(where: { $0.id == id })?.nombre ?? (almacen.esGrupo ? "Alguien" : "Pareja")
+    }
+
+    /// A quién toca la tarea: botones en pareja; con un grupo, un desplegable (no caben).
+    @ViewBuilder
+    private var selectorAsignado: some View {
+        let picker = Picker("Asignado a", selection: $asignadoA) {
+            ForEach(opciones) { opcion in
+                Text(opcion.etiqueta).tag(opcion.id)
+            }
+        }
+        if almacen.esGrupo {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
     }
 
     /// Color de la etiqueta de cada tarea: gris «Ambos», coral lo tuyo y azul marino lo de tu pareja.
@@ -63,12 +78,7 @@ struct ListaSecciones: View {
                 .disabled(textoTarea.recortado.isEmpty)
             }
 
-            Picker("Asignado a", selection: $asignadoA) {
-                ForEach(opciones) { opcion in
-                    Text(opcion.etiqueta).tag(opcion.id)
-                }
-            }
-            .pickerStyle(.segmented)
+            selectorAsignado
 
             ForEach(tareas) { tarea in
                 HStack(spacing: 10) {

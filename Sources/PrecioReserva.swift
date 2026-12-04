@@ -151,7 +151,7 @@ struct SeccionPrecioReserva: View {
             lista.append(m)
         }
         if !datos.pagadoPorId.isEmpty && !lista.contains(where: { $0.id == datos.pagadoPorId }) {
-            lista.append(Miembro(id: datos.pagadoPorId, nombre: almacen.nombreDePareja(miId: sesion.miId)))
+            lista.append(Miembro(id: datos.pagadoPorId, nombre: almacen.nombre(de: datos.pagadoPorId, miId: sesion.miId)))
         }
         return lista
     }
@@ -219,35 +219,58 @@ struct SeccionPrecioReserva: View {
             }
 
             if datos.tienePrecio {
-                Picker("¿Quién pagó?", selection: pagadorElegido) {
-                    ForEach(pagadores) { p in
-                        Text(p.nombre).tag(p.id)
+                if almacen.esGrupo {
+                    // Grupo: quién pagó en un desplegable; el reparto se elige en Gastos.
+                    Picker("¿Quién pagó?", selection: pagadorElegido) {
+                        ForEach(pagadores) { p in
+                            Text(p.nombre).tag(p.id)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-
-                Picker("Reparto", selection: repartoPorPersona) {
-                    Text("A medias").tag("aMedias")
-                    Text(sesion.miNombre).tag(sesion.miId)
-                    Text(otraPersona.nombre).tag(otraPersona.id)
-                    Text(ModoReparto.personalizado.etiqueta).tag("personalizado")
-                }
-
-                if datos.modo == .personalizado {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Slider(value: $datos.porcentajePagador, in: 0...100, step: 5)
-                        Text("Quien paga: \(Int(datos.porcentajePagador.rounded())) % · La otra persona: \(100 - Int(datos.porcentajePagador.rounded())) %")
-                            .font(.caption)
-                            .foregroundStyle(Tema.tintaSuave)
-                    }
+                } else {
+                    repartoPareja
                 }
             }
         } header: {
             Text("Precio")
         } footer: {
-            Text(datos.tienePrecio
-                 ? "Se apunta como gasto del viaje: sale en Gastos, cuenta para el presupuesto y para las cuentas entre vosotros. En Reservas se ve el precio de 1 persona y en Gastos, el de todas. Si lo borras aquí, se quita también de Gastos."
-                 : "Opcional. Pon el precio de 1 persona y cuántas sois: en Gastos y en el presupuesto se apunta el total, con quién lo pagó.")
+            Text(textoPie)
+        }
+    }
+
+    private var textoPie: String {
+        guard datos.tienePrecio else {
+            return "Opcional. Pon el precio de 1 persona y cuántas sois: en Gastos y en el presupuesto se apunta el total, con quién lo pagó."
+        }
+        if almacen.esGrupo {
+            return "Se apunta como gasto del viaje y se reparte entre todos. Para elegir entre quiénes, tócalo en Gastos. En Reservas se ve el precio de 1 persona y en Gastos, el de todas."
+        }
+        return "Se apunta como gasto del viaje: sale en Gastos, cuenta para el presupuesto y para las cuentas entre vosotros. En Reservas se ve el precio de 1 persona y en Gastos, el de todas. Si lo borras aquí, se quita también de Gastos."
+    }
+
+    /// Pareja: quién pagó (botones) y el reparto, como siempre.
+    @ViewBuilder
+    private var repartoPareja: some View {
+        Picker("¿Quién pagó?", selection: pagadorElegido) {
+            ForEach(pagadores) { p in
+                Text(p.nombre).tag(p.id)
+            }
+        }
+        .pickerStyle(.segmented)
+
+        Picker("Reparto", selection: repartoPorPersona) {
+            Text("A medias").tag("aMedias")
+            Text(sesion.miNombre).tag(sesion.miId)
+            Text(otraPersona.nombre).tag(otraPersona.id)
+            Text(ModoReparto.personalizado.etiqueta).tag("personalizado")
+        }
+
+        if datos.modo == .personalizado {
+            VStack(alignment: .leading, spacing: 4) {
+                Slider(value: $datos.porcentajePagador, in: 0...100, step: 5)
+                Text("Quien paga: \(Int(datos.porcentajePagador.rounded())) % · La otra persona: \(100 - Int(datos.porcentajePagador.rounded())) %")
+                    .font(.caption)
+                    .foregroundStyle(Tema.tintaSuave)
+            }
         }
     }
 
@@ -377,6 +400,11 @@ struct FilaPrecioReserva: View {
     }
 
     private func textoReparto(_ g: Gasto) -> String {
+        if almacen.esGrupo {
+            let todos = almacen.miembros.map(\.id)
+            let entre = CuentasGrupo.participantes(g, todos: todos)
+            return Set(entre) == Set(todos) ? " · entre todos" : " · entre \(entre.count)"
+        }
         switch ModoReparto.para(g.porcentajePagador) {
         case .aMedias:
             return " · a medias"
