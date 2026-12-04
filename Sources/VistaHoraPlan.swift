@@ -27,6 +27,10 @@ struct FormularioHoraPlan: View {
     // Varios días: cambios en los días de este plan (las copias se crean o se borran al guardar).
     @State private var diasAnadidos: Set<Int> = []
     @State private var diasQuitados: Set<Int> = []
+    // Agenda de empresa: reunión, contacto y notas (solo en espacios de empresa).
+    @State private var esReunion: Bool
+    @State private var contacto: String
+    @State private var notas: String
 
     init(actividad: Actividad, escapada: Escapada) {
         self.actividad = actividad
@@ -38,6 +42,9 @@ struct FormularioHoraPlan: View {
         self.ubicacionOriginal = original
         _ubicacionElegida = State(initialValue: original)
         _ubicacionTexto = State(initialValue: original?.nombre ?? "")
+        _esReunion = State(initialValue: actividad.esReunion)
+        _contacto = State(initialValue: actividad.contacto)
+        _notas = State(initialValue: actividad.notas)
     }
 
     var body: some View {
@@ -86,6 +93,20 @@ struct FormularioHoraPlan: View {
                     }
                 } header: {
                     Text("¿Cuándo?")
+                }
+
+                // Empresa: es una reunión, con quién y lo que hay que llevar (Empresa.swift).
+                if almacen.esEmpresa {
+                    Section {
+                        Toggle("Es una reunión", isOn: $esReunion)
+                        TextField("Contacto (nombre, teléfono o correo)", text: $contacto)
+                        TextField("Notas (orden del día, qué llevar…)", text: $notas, axis: .vertical)
+                            .lineLimit(2...5)
+                    } header: {
+                        Text("Agenda")
+                    } footer: {
+                        Text("Sale en el plan del día con 💼 y el contacto. Lo ve todo el equipo.")
+                    }
                 }
 
                 // El mismo plan en otros días (ej: 3 días en Mérida), como «todo el día».
@@ -137,7 +158,8 @@ struct FormularioHoraPlan: View {
                 }
             }
             .fondoPapel()
-            .navigationTitle(actividad.hora == nil && !actividad.todoElDia ? "Poner hora" : "Editar plan")
+            .navigationTitle(almacen.esEmpresa ? "Editar en la agenda"
+                             : (actividad.hora == nil && !actividad.todoElDia ? "Poner hora" : "Editar plan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -187,8 +209,19 @@ struct FormularioHoraPlan: View {
         return ["latitud": NSNull(), "longitud": NSNull(), "direccion": "", "ubicacionBuscada": true]
     }
 
+    /// Reunión, contacto y notas (solo si han cambiado y en una empresa).
+    private func camposAgenda() -> [String: Any] {
+        guard almacen.esEmpresa else { return [:] }
+        var c: [String: Any] = [:]
+        if esReunion != actividad.esReunion { c["esReunion"] = esReunion }
+        if contacto.recortado != actividad.contacto { c["contacto"] = contacto.recortado }
+        if notas.recortado != actividad.notas { c["notas"] = notas.recortado }
+        return c
+    }
+
     private func guardar() {
         var campos: [String: Any] = camposUbicacion()
+        campos.merge(camposAgenda()) { _, nuevo in nuevo }
         if dia != actividad.dia { campos["dia"] = dia }
         if todoElDia {
             campos["todoElDia"] = true
@@ -207,6 +240,7 @@ struct FormularioHoraPlan: View {
 
     private func quitarHora() {
         var campos: [String: Any] = camposUbicacion()
+        campos.merge(camposAgenda()) { _, nuevo in nuevo }
         campos["hora"] = NSNull()
         campos["todoElDia"] = false
         if dia != actividad.dia { campos["dia"] = dia }

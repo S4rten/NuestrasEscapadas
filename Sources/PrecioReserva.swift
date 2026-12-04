@@ -121,6 +121,12 @@ enum GastoDeReserva {
         g.porcentajePagador = min(max(datos.porcentajePagador, 0), 100)
         g.categoria = categoria.rawValue
         g.fecha = fecha
+        // Empresa: si un viajero cambia el dinero de un gasto ya revisado, vuelve a quedar
+        // pendiente de aprobar (GastosEmpresa.swift; las reglas lo exigen).
+        if almacen.esEmpresa && !almacen.soyGestor, let antes = existente,
+           abs(antes.importe - g.importe) > 0.005 || antes.pagadoPorId != g.pagadoPorId || antes.unidades != g.unidades {
+            g.aprobacion = AprobacionGasto.pendiente.rawValue
+        }
         almacen.guardar(g, en: .gastos)
     }
 }

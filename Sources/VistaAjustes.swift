@@ -66,6 +66,11 @@ struct AjustesView: View {
                 // Título, emoji y pareja o grupo de amigos (Espacios.swift).
                 SeccionEspacio()
 
+                // Empresa: dieta diaria y hotel por noche (GastosEmpresa.swift).
+                if almacen.esEmpresa {
+                    SeccionPoliticaGastos()
+                }
+
                 Section("Sincronización") {
                     HStack {
                         // Verde solo si la nube ha contestado de verdad; rojo si algo la bloquea.
@@ -283,6 +288,14 @@ struct SeccionSeguridad: View {
     @State private var revocando: Acceso? = nil
 
     private var textoPieSeguridad: String {
+        if almacen.esEmpresa {
+            let estado = almacen.espacioCerrado
+                ? "🔒 Cerrado: nadie nuevo puede entrar aunque tenga el código; los gestores aceptan las peticiones."
+                : "🔓 Abierto: cualquiera con el código puede unirse. Cerradlo cuando esté todo el equipo."
+            return estado + (almacen.soyGestor
+                ? " Desliza un iPhone a la derecha para hacerlo gestor (o quitárselo) y a la izquierda para quitarle el acceso."
+                : " Solo los gestores de viajes cambian esto.")
+        }
         if almacen.espacioCerrado {
             return "🔒 Cerrado: aunque alguien tenga el código, no podrá entrar. Si cambiáis de iPhone o reinstaláis la app, el iPhone nuevo puede pedir permiso: aquí y en Próximas sale su petición, con un número para comprobar que es vuestro."
         }
@@ -305,9 +318,12 @@ struct SeccionSeguridad: View {
             Toggle(isOn: cerrado) {
                 Label("Cerrar a iPhones nuevos", systemImage: almacen.espacioCerrado ? "lock.fill" : "lock.open")
             }
+            .disabled(!almacen.soyGestor)       // en una empresa, solo los gestores
 
             // iPhones que piden entrar con el espacio cerrado (PedirEntrada.swift).
-            FilasSolicitudesEntrada()
+            if almacen.soyGestor {
+                FilasSolicitudesEntrada()
+            }
 
             ForEach(almacen.accesos.sorted { $0.creadoEn < $1.creadoEn }) { acceso in
                 HStack {
@@ -320,16 +336,41 @@ struct SeccionSeguridad: View {
                             .foregroundStyle(Tema.tintaSuave)
                     }
                     Spacer()
+                    if almacen.esEmpresa && almacen.gestores.contains(acceso.id) {
+                        Chip(texto: "Gestor", color: Tema.marino)
+                    }
                     if acceso.id == almacen.miUid {
                         Chip(texto: "Este iPhone")
                     }
                 }
                 .swipeActions(edge: .trailing) {
-                    if acceso.id != almacen.miUid {
+                    if acceso.id != almacen.miUid && almacen.soyGestor {
                         Button(role: .destructive) {
                             revocando = acceso
                         } label: {
                             Label("Quitar", systemImage: "xmark.circle")
+                        }
+                    }
+                }
+                // Empresa: un gestor nombra a otros gestores o se lo quita (siempre queda uno).
+                .swipeActions(edge: .leading) {
+                    if almacen.esEmpresa && almacen.soyGestor {
+                        if almacen.gestores.contains(acceso.id) {
+                            if !Almacen.quedariaSinGestores(almacen.gestores, quitando: acceso.id) {
+                                Button {
+                                    almacen.cambiarGestor(uid: acceso.id, gestor: false)
+                                } label: {
+                                    Label("Quitar gestor", systemImage: "person.badge.minus")
+                                }
+                                .tint(Tema.ambar)
+                            }
+                        } else {
+                            Button {
+                                almacen.cambiarGestor(uid: acceso.id, gestor: true)
+                            } label: {
+                                Label("Hacer gestor", systemImage: "person.badge.key")
+                            }
+                            .tint(Tema.marino)
                         }
                     }
                 }

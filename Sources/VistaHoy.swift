@@ -129,12 +129,16 @@ extension Almacen {
             if entradasDelDia.contains(where: { Entrada.mismoSitio($0.nombre, actividad.nombreSitio) }) {
                 subtitulo += " · 🎟️ con entrada"
             }
+            // Agenda de empresa: reunión con su contacto y notas (Empresa.swift).
+            if actividad.esReunion { subtitulo = actividad.todoElDia ? "Reunión · todo el día" : "Reunión" }
+            if !actividad.contacto.isEmpty { subtitulo += " · 👤 \(actividad.contacto)" }
+            if !actividad.notas.isEmpty { subtitulo += " · 📝 \(actividad.notas)" }
             lista.append(EventoLinea(
                 id: "actividad-\(actividad.id)",
                 hora: actividad.todoElDia ? nil : actividad.hora,
                 titulo: actividad.nombreSitio,
                 subtitulo: subtitulo,
-                icono: actividad.todoElDia ? "🌞" : "📍",
+                icono: actividad.esReunion ? "💼" : (actividad.todoElDia ? "🌞" : "📍"),
                 actividadId: actividad.id,
                 completada: actividad.completada,
                 enlace: urlDesdeTexto(actividad.urlSitio),

@@ -24,7 +24,7 @@ struct ListaSecciones: View {
 
     private var opciones: [OpcionAsignacion] {
         var lista = [
-            OpcionAsignacion(id: "", etiqueta: almacen.esGrupo ? "Todos" : "Ambos"),
+            OpcionAsignacion(id: "", etiqueta: almacen.esEmpresa ? "Todo el equipo" : (almacen.esGrupo ? "Todos" : "Ambos")),
             OpcionAsignacion(id: sesion.miId, etiqueta: sesion.miNombre)
         ]
         for miembro in almacen.miembros where miembro.id != sesion.miId {
@@ -34,7 +34,7 @@ struct ListaSecciones: View {
     }
 
     private func etiquetaAsignacion(_ id: String) -> String {
-        if id.isEmpty { return almacen.esGrupo ? "Todos" : "Ambos" }
+        if id.isEmpty { return almacen.esEmpresa ? "Todo el equipo" : (almacen.esGrupo ? "Todos" : "Ambos") }
         if id == sesion.miId { return sesion.miNombre }
         return almacen.miembros.first(where: { $0.id == id })?.nombre ?? (almacen.esGrupo ? "Alguien" : "Pareja")
     }
@@ -66,7 +66,8 @@ struct ListaSecciones: View {
 
         Section {
             HStack(spacing: 10) {
-                TextField("¿Qué hay que llevar o preparar?", text: $textoTarea)
+                TextField(almacen.esEmpresa ? "¿Qué hay que preparar? (documentos, cargador, muestras…)" : "¿Qué hay que llevar o preparar?",
+                          text: $textoTarea)
                     .onSubmit { anadirTarea() }
                 Button {
                     anadirTarea()
@@ -104,7 +105,8 @@ struct ListaSecciones: View {
                 }
             }
         } header: {
-            CabeceraConCuenta(titulo: "Checklist compartida", hechas: hechas, total: tareas.count)
+            CabeceraConCuenta(titulo: almacen.esEmpresa ? "Checklist del viaje" : "Checklist compartida",
+                              hechas: hechas, total: tareas.count)
         }
 
         SeccionMaletaSugerida(escapada: escapada)

@@ -65,6 +65,13 @@ final class Almacen {
     private(set) var coches: [CocheAlquiler] = []
     /// Planes de un día (teatro, cine…), sin escapada (PlanesSueltos.swift).
     private(set) var planes: [PlanSuelto] = []
+    /// Estado del visado de cada viajero en cada viaje (solo empresa, Empresa.swift).
+    private(set) var visados: [Visado] = []
+    /// Anticipos, reembolsos y devoluciones de cada viajero (solo empresa, GastosEmpresa.swift).
+    private(set) var anticipos: [Anticipo] = []
+    /// Política de gastos de la empresa (campos `dietaDiaria` y `hotelNoche`; 0 = sin límite).
+    private(set) var dietaDiaria: Double = 0
+    private(set) var hotelNoche: Double = 0
     /// Hoy (al principio del día). Cambia al pasar la medianoche o al volver a la app otro
     /// día (RaizView): así Próximas, el Plan y los avisos se ponen al día solos.
     private(set) var dia: Date = Date().inicioDelDia
@@ -98,8 +105,15 @@ final class Almacen {
     /// Título y emoji del espacio (campos `titulo` y `emoji`; vacíos = los de su tipo).
     private(set) var tituloEspacio = ""
     private(set) var emojiEspacio = ""
-    /// En un grupo, los gastos se reparten entre varias personas (GastosGrupo.swift).
-    var esGrupo: Bool { tipoEspacio == .grupo }
+    /// Más de dos personas (grupo de amigos o empresa): los gastos se reparten entre
+    /// varias (GastosGrupo.swift), no se cierra solo y los selectores son desplegables.
+    var esGrupo: Bool { tipoEspacio != .pareja }
+    /// Espacio de empresa: gestores y viajeros, visados y sin lo lúdico (Empresa.swift).
+    var esEmpresa: Bool { tipoEspacio == .empresa }
+    /// UIDs (anónimos de Firebase) de los gestores de viajes de una empresa (campo `gestores`).
+    private(set) var gestores: [String] = []
+    /// En una empresa, este iPhone es gestor. Fuera de una empresa, todos mandan igual.
+    var soyGestor: Bool { !esEmpresa || gestores.contains(miUid) }
     /// El código del espacio conectado ahora ("" si ninguno).
     var codigoActual: String { codigo }
     /// Clave gratuita de AeroDataBox (RapidAPI) para traer horarios de vuelos.
@@ -355,8 +369,14 @@ final class Almacen {
         tituloEspacio = titulo.recortado
         emojiEspacio = emoji.recortado
         tipoEspacio = tipo
+        var datos: [String: Any] = ["titulo": titulo.recortado, "emoji": emoji.recortado, "tipo": tipo.rawValue]
+        // Quien crea una empresa es su primer gestor (las reglas solo lo dejan al crearla).
+        if tipo == .empresa && gestores.isEmpty && !miUid.isEmpty {
+            datos["gestores"] = [miUid]
+            gestores = [miUid]
+        }
         Firestore.firestore().collection("parejas").document(codigo)
-            .setData(["titulo": titulo.recortado, "emoji": emoji.recortado, "tipo": tipo.rawValue], merge: true) { [weak self] error in
+            .setData(datos, merge: true) { [weak self] error in
                 if let error = error {
                     Task { @MainActor in self?.registrarFallo(error, "guardar los datos del espacio") }
                 }
@@ -422,6 +442,46 @@ final class Almacen {
     func revocarAcceso(_ acceso: Acceso) {
         guard acceso.id != miUid else { return }
         borrar(id: acceso.id, de: .accesos)
+    }
+
+    // MARK: Gestores (espacios de empresa)
+    // Los gestores van en el campo `gestores` del espacio, con el UID anónimo de cada iPhone.
+    // Las reglas de Firestore solo dejan cambiarlo a un gestor (y a quien crea la empresa).
+
+    /// Una persona del espacio (por su ID de la app) es gestora: alguno de sus iPhones lo es.
+    func esGestor(miId id: String) -> Bool {
+        accesos.contains { $0.miId == id && gestores.contains($0.id) }
+    }
+
+    /// Nombra gestor a un iPhone o se lo quita. Siempre queda al menos uno.
+    func cambiarGestor(uid: String, gestor: Bool) {
+        guard !codigo.isEmpty, esEmpresa, soyGestor, !uid.isEmpty else { return }
+        if !gestor && Almacen.quedariaSinGestores(gestores, quitando: uid) { return }
+        let valor = gestor ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid])
+        Firestore.firestore().collection("parejas").document(codigo)
+            .updateData(["gestores": valor]) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "cambiar los gestores") }
+                }
+            }
+    }
+
+    /// Política de gastos de la empresa (0 = sin límite). Solo un gestor (también en las reglas).
+    func guardarPolitica(dietaDiaria dieta: Double, hotelNoche hotel: Double) {
+        guard !codigo.isEmpty, esEmpresa, soyGestor else { return }
+        dietaDiaria = max(0, dieta)
+        hotelNoche = max(0, hotel)
+        Firestore.firestore().collection("parejas").document(codigo)
+            .setData(["dietaDiaria": dietaDiaria, "hotelNoche": hotelNoche], merge: true) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "guardar la política de gastos") }
+                }
+            }
+    }
+
+    /// Quitar a `uid` dejaría la empresa sin nadie que gestione.
+    nonisolated static func quedariaSinGestores(_ gestores: [String], quitando uid: String) -> Bool {
+        gestores.filter { $0 != uid }.isEmpty
     }
 
     // MARK: Pedir permiso para entrar (espacio cerrado; pantallas en PedirEntrada.swift)
@@ -621,6 +681,9 @@ final class Almacen {
         tipoEspacio = .pareja
         tituloEspacio = ""
         emojiEspacio = ""
+        gestores = []
+        dietaDiaria = 0
+        hotelNoche = 0
         claveVuelos = ""
         claveMapas = ""
         novedadesLimpiadas = false
@@ -725,7 +788,9 @@ final class Almacen {
         entrada(.entradas, \Almacen.entradas, escapada: \Entrada.escapadaId),
         entrada(.regalos, \Almacen.regalos, escapada: \Regalo.escapadaId),
         entrada(.coches, \Almacen.coches, escapada: \CocheAlquiler.escapadaId),
-        entrada(.planes, \Almacen.planes)
+        entrada(.planes, \Almacen.planes),
+        entrada(.visados, \Almacen.visados, escapada: \Visado.escapadaId),
+        entrada(.anticipos, \Almacen.anticipos, escapada: \Anticipo.escapadaId)
     ] }
 
     /// Colecciones que no tienen lista propia: son las imágenes, con el ID de su reto o billete.
@@ -811,10 +876,16 @@ final class Almacen {
             let tipo = TipoEspacio(rawValue: (snapshot?.data()?["tipo"] as? String) ?? "") ?? .pareja
             let titulo = (snapshot?.data()?["titulo"] as? String) ?? ""
             let emoji = (snapshot?.data()?["emoji"] as? String) ?? ""
+            let gestores = (snapshot?.data()?["gestores"] as? [String]) ?? []
+            let dieta = (snapshot?.data()?["dietaDiaria"] as? NSNumber)?.doubleValue ?? 0
+            let hotel = (snapshot?.data()?["hotelNoche"] as? NSNumber)?.doubleValue ?? 0
             let deLaNube = snapshot != nil && snapshot?.metadata.isFromCache == false
             Task { @MainActor in
                 guard let self = self else { return }
                 if deLaNube { self.espacioConfirmado = true }
+                if self.gestores != gestores { self.gestores = gestores }
+                if self.dietaDiaria != dieta { self.dietaDiaria = dieta }
+                if self.hotelNoche != hotel { self.hotelNoche = hotel }
                 if self.tipoEspacio != tipo { self.tipoEspacio = tipo }
                 if self.tituloEspacio != titulo { self.tituloEspacio = titulo }
                 if self.emojiEspacio != emoji { self.emojiEspacio = emoji }

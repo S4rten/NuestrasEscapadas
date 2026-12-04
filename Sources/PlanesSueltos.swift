@@ -702,7 +702,7 @@ struct FormularioPlanSuelto: View {
                 TextField("Entradas, con quién quedáis…", text: $notas, axis: .vertical)
                     .lineLimit(2...6)
             }
-            seccionSorpresa
+            if !almacen.esEmpresa { seccionSorpresa }      // sin sorpresas en una empresa
             seccionCalendario
             if existente != nil {
                 Section {

@@ -15,6 +15,17 @@ enum PestanaDetalle: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// El nombre que se ve. En una empresa, «Lista» es «Checklist» y «Plan», «Agenda».
+    /// (El rawValue no cambia: lo usan los avisos para abrir la pestaña.)
+    func titulo(empresa: Bool) -> String {
+        guard empresa else { return rawValue }
+        switch self {
+        case .lista: return "Checklist"
+        case .plan: return "Agenda"
+        default: return rawValue
+        }
+    }
+
     var icono: String {
         switch self {
         case .plan: return "calendar.day.timeline.left"
@@ -55,6 +66,8 @@ enum HojaDetalle: Identifiable {
     case paradas                            // paradas por el camino en coche (ParadasCamino.swift)
     case necesito(String)                   // baño, farmacia, cajero… más cerca (Necesito.swift)
     case revista                            // la revista del viaje en imagen o PDF (RevistaViaje.swift)
+    case visados                            // visados de los viajeros (empresa, Empresa.swift)
+    case anticipo(Anticipo?)                // anticipo, reembolso o devolución (empresa, GastosEmpresa.swift)
 
     var id: String {
         switch self {
@@ -81,6 +94,8 @@ enum HojaDetalle: Identifiable {
         case .paradas: return "paradas"
         case .necesito(let cosa): return "necesito-\(cosa)"
         case .revista: return "revista"
+        case .visados: return "visados"
+        case .anticipo(let a): return "anticipo-\(a?.id ?? "nuevo")"
         }
     }
 }
@@ -123,8 +138,8 @@ struct DetalleEscapadaView: View {
     @ViewBuilder
     private func contenido(_ e: Escapada) -> some View {
         let oculto = e.sorpresaOculta(para: sesion.miId)
-        let activa: PestanaDetalle = (pestana == .recuerdo && !e.yaVivida) ? .plan : pestana
-        let pestanasVisibles = PestanaDetalle.allCases.filter { $0 != .recuerdo || e.yaVivida }
+        let pestanasVisibles = pestanasDe(e)
+        let activa: PestanaDetalle = pestanasVisibles.contains(pestana) ? pestana : .plan
 
         List {
             if !red.hayConexion || almacen.subidaRetrasada || almacen.nubeConProblemas {
@@ -152,6 +167,9 @@ struct DetalleEscapadaView: View {
 
                 // Si la revisión del viaje encuentra algo importante (RevisionViaje.swift).
                 TarjetaRevision(escapada: e) { hoja = .revision }
+
+                // Empresa: visados sin resolver a 30 días o menos (Empresa.swift).
+                TarjetaVisados(escapada: e) { hoja = .visados }
             }
 
             if oculto {
@@ -169,7 +187,9 @@ struct DetalleEscapadaView: View {
                     SeccionFichaPais(escapada: e)
                     SeccionGuiaDestino(escapada: e)
                     ListaSecciones(escapada: e, mostrarIdeas: true, hoja: $hoja)
-                    SeccionRegalos(escapada: e, hoja: $hoja)
+                    if !almacen.esEmpresa {
+                        SeccionRegalos(escapada: e, hoja: $hoja)
+                    }
                 case .gastos:
                     GastosSecciones(escapada: e, hoja: $hoja)
                 case .retos:
@@ -185,7 +205,7 @@ struct DetalleEscapadaView: View {
         // Las pestañas, fijas arriba bajo el título: se cambia de pestaña sin tener que subir.
         .safeAreaInset(edge: .top, spacing: 0) {
             if !oculto {
-                SelectorPestanas(pestanas: pestanasVisibles, seleccion: $pestana)
+                SelectorPestanas(pestanas: pestanasVisibles, seleccion: $pestana, esEmpresa: almacen.esEmpresa)
             }
         }
         // El fondo de las pestañas sube por detrás del título: una sola banda, sin raya en medio.
@@ -200,7 +220,7 @@ struct DetalleEscapadaView: View {
                         Button {
                             hoja = .editar
                         } label: {
-                            Label("Editar escapada", systemImage: "pencil")
+                            Label(almacen.esEmpresa ? "Editar viaje" : "Editar escapada", systemImage: "pencil")
                         }
                         Button {
                             if Calendario.fechaAnadida(e.id) != nil {
@@ -215,19 +235,25 @@ struct DetalleEscapadaView: View {
                         Button {
                             hoja = .itinerario
                         } label: {
-                            Label("Itinerario para la familia", systemImage: "paperplane")
+                            Label(almacen.esEmpresa ? "Itinerario del viajero (PDF)" : "Itinerario para la familia",
+                                  systemImage: almacen.esEmpresa ? "doc.richtext" : "paperplane")
                         }
                         // Portada de revista con el resumen del viaje (RevistaViaje.swift).
-                        Button {
-                            hoja = .revista
-                        } label: {
-                            Label("La revista del viaje", systemImage: "newspaper")
+                        if !almacen.esEmpresa {
+                            Button {
+                                hoja = .revista
+                            } label: {
+                                Label("La revista del viaje", systemImage: "newspaper")
+                            }
                         }
-                        Divider()
-                        Button(role: .destructive) {
-                            confirmandoBorrado = true
-                        } label: {
-                            Label("Eliminar escapada", systemImage: "trash")
+                        // En una empresa, solo un gestor borra viajes (también en las reglas).
+                        if almacen.soyGestor {
+                            Divider()
+                            Button(role: .destructive) {
+                                confirmandoBorrado = true
+                            } label: {
+                                Label(almacen.esEmpresa ? "Eliminar viaje" : "Eliminar escapada", systemImage: "trash")
+                            }
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -238,14 +264,15 @@ struct DetalleEscapadaView: View {
         .sheet(item: $hoja) { h in
             hojaContenido(h, e)
         }
-        .confirmationDialog("¿Eliminar esta escapada?", isPresented: $confirmandoBorrado, titleVisibility: .visible) {
-            Button("Eliminar para los dos", role: .destructive) {
+        .confirmationDialog(almacen.esEmpresa ? "¿Eliminar este viaje?" : "¿Eliminar esta escapada?",
+                            isPresented: $confirmandoBorrado, titleVisibility: .visible) {
+            Button(almacen.esGrupo ? "Eliminar para todos" : "Eliminar para los dos", role: .destructive) {
                 almacen.borrarEscapada(e)
                 dismiss()
             }
             Button("Cancelar", role: .cancel) {}
         } message: {
-            Text("Se borrarán las reservas con sus billetes, gastos, listas, retos con sus fotos y recuerdos de este viaje en los dos iPhones.")
+            Text(textoBorrado)
         }
         .confirmationDialog("Ya la añadiste al Calendario", isPresented: $confirmandoCalendario, titleVisibility: .visible) {
             Button("Actualizar en el calendario") { anadirAlCalendario(e) }
@@ -310,9 +337,16 @@ struct DetalleEscapadaView: View {
             BotonHerramienta(titulo: "Revisar", icono: "checkmark.seal") {
                 hoja = .revision
             }
-            // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift)
-            BotonHerramienta(titulo: "¿Y ahora qué?", icono: "sparkle.magnifyingglass") {
-                hoja = .yAhoraQue
+            if almacen.esEmpresa {
+                // Estado del visado de cada viajero (Empresa.swift).
+                BotonHerramienta(titulo: "Visados", icono: "person.text.rectangle") {
+                    hoja = .visados
+                }
+            } else {
+                // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift)
+                BotonHerramienta(titulo: "¿Y ahora qué?", icono: "sparkle.magnifyingglass") {
+                    hoja = .yAhoraQue
+                }
             }
             // Baño, farmacia, cajero, súper o consigna más cerca (Necesito.swift).
             BotonHerramienta(titulo: "Necesito…", icono: "cross.case") {
@@ -325,6 +359,23 @@ struct DetalleEscapadaView: View {
                 }
             }
         }
+    }
+
+    /// Pestañas de la ficha: Recuerdo solo cuando ya se ha vivido; en una empresa, sin
+    /// Retos ni Recuerdo (Empresa.swift).
+    private func pestanasDe(_ e: Escapada) -> [PestanaDetalle] {
+        PestanaDetalle.allCases.filter { p in
+            if almacen.esEmpresa && (p == .retos || p == .recuerdo) { return false }
+            return p != .recuerdo || e.yaVivida
+        }
+    }
+
+    private var textoBorrado: String {
+        if almacen.esEmpresa {
+            return "Se borrarán las reservas con sus billetes, los gastos, las listas y los visados de este viaje para todo el equipo."
+        }
+        let quien = almacen.esGrupo ? "en los iPhones de todos" : "en los dos iPhones"
+        return "Se borrarán las reservas con sus billetes, gastos, listas, retos con sus fotos y recuerdos de este viaje \(quien)."
     }
 
     /// true si es una reserva rellena que todavía no existe (no es editar, es crear).
@@ -363,7 +414,11 @@ struct DetalleEscapadaView: View {
         case .opcion(let o):
             FormularioOpcion(opcion: o)
         case .itinerario:
-            ItinerarioFamiliaView(escapada: e)
+            if almacen.esEmpresa {
+                ItinerarioViajeroView(escapada: e)      // ItinerarioViajero.swift
+            } else {
+                ItinerarioFamiliaView(escapada: e)
+            }
         case .ideaEnlace(let texto):
             IdeaDesdeEnlaceView(escapada: e, textoPegado: texto)
         case .regalo(let r):
@@ -387,6 +442,10 @@ struct DetalleEscapadaView: View {
             NecesitoView(escapada: e, inicial: CosaNecesaria(rawValue: cosa) ?? .bano)
         case .revista:
             RevistaViajeView(escapada: e)
+        case .visados:
+            VisadosViajeView(escapada: e)
+        case .anticipo(let a):
+            FormularioAnticipo(escapada: e, existente: a)
         }
     }
 
@@ -405,6 +464,7 @@ struct DetalleEscapadaView: View {
 struct SelectorPestanas: View {
     let pestanas: [PestanaDetalle]
     @Binding var seleccion: PestanaDetalle
+    var esEmpresa: Bool = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -415,7 +475,7 @@ struct SelectorPestanas: View {
                         Button {
                             seleccion = p
                         } label: {
-                            Label(p.rawValue, systemImage: p.icono)
+                            Label(p.titulo(empresa: esEmpresa), systemImage: p.icono)
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)

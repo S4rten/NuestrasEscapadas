@@ -248,6 +248,17 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                 }
             }
 
+            // Empresa: visados sin resolver, 30, 14 y 7 días antes (Empresa.swift). Al gestor,
+            // los de todo el equipo; a cada viajero, el suyo.
+            if almacen.esEmpresa {
+                let soloMio = !almacen.soyGestor
+                let pendientes = almacen.visadosSinResolver(e, soloMio: soloMio)
+                for v in CuentasVisados.avisos(escapadaId: e.id, nombre: nombre, inicio: e.fechaInicio,
+                                               pendientes: pendientes, soloMio: soloMio, ahora: Date()) {
+                    avisos.append(Aviso(id: v.id, fecha: v.fecha, titulo: v.titulo, cuerpo: v.cuerpo))
+                }
+            }
+
             // Lo que sigue destapa el destino: nunca para una sorpresa oculta.
             if oculta { continue }
 
@@ -318,7 +329,7 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
             // Regalos y encargos (Regalos.swift): el penúltimo día a las 18:00 (o el único día
             // a las 10:00), si queda alguno sin comprar.
-            if activo(ClaveAviso.regalos) {
+            if activo(ClaveAviso.regalos) && !almacen.esEmpresa {
                 let faltan = almacen.regalosDe(e.id).filter { !$0.comprado }
                 if !faltan.isEmpty {
                     let cuando = e.totalDias >= 2
@@ -373,7 +384,7 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
 
         // El anuario: el 31 de diciembre a las 19:00, si ese año ha habido alguna escapada.
-        if activo(ClaveAviso.anuario) {
+        if activo(ClaveAviso.anuario) && !almacen.esEmpresa {      // sin anuario en una empresa
             let visibles = almacen.escapadas.filter { !$0.sorpresaOculta(para: miId) }
             if let x = Self.avisoAnuario(escapadas: visibles) {
                 avisos.append(Aviso(id: x.id, fecha: x.fecha, titulo: x.titulo, cuerpo: x.cuerpo, abrir: x.abrir))
@@ -580,6 +591,11 @@ extension Almacen {
             h.combine("c"); h.combine(c.id); h.combine(c.recogida); h.combine(c.devolucion)
             h.combine(c.combustible); h.combine(c.lugarRecogida); h.combine(c.empresa)
         }
+        // Empresa: quién viaja, el estado de cada visado y si este iPhone es gestor.
+        h.combine(esEmpresa); h.combine(soyGestor)
+        for e in escapadas where esEmpresa { h.combine("x"); h.combine(e.id); h.combine(e.viajeros) }
+        for v in visados { h.combine("z"); h.combine(v.id); h.combine(v.estado) }
+        h.combine(miembros.count)
         return h.finalize()
     }
 }

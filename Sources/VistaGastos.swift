@@ -20,8 +20,13 @@ struct GastosSecciones: View {
 
         SeccionPresupuesto(escapada: escapada, gastado: resumen.total, hoja: $hoja, deReservas: totalReservas)
 
+        let fuera = almacen.gastosFueraDePolitica(escapada, gastos: gastos)
+
         Section {
-            if almacen.esGrupo {
+            if almacen.esEmpresa {
+                // Empresa: lo de cada viajero con la empresa, aprobación y CSV (GastosEmpresa.swift).
+                ResumenGastosEmpresa(escapada: escapada, gastos: gastos, hoja: $hoja)
+            } else if almacen.esGrupo {
                 // Grupo de amigos: lo de cada persona y quién paga a quién (GastosGrupo.swift).
                 ResumenGastosGrupo(escapada: escapada, gastos: gastos)
             } else {
@@ -29,14 +34,38 @@ struct GastosSecciones: View {
             }
 
             ForEach(gastos) { gasto in
-                filaGasto(gasto)
+                filaGasto(gasto, fueraDePolitica: fuera.contains(gasto.id))
                     .contentShape(Rectangle())
                     .onTapGesture { hoja = .gasto(gasto) }
                     .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            almacen.borrarConDeshacer(id: gasto.id, de: .gastos, texto: "Gasto borrado")
-                        } label: {
-                            Label("Borrar", systemImage: "trash")
+                        if puedeBorrar(gasto) {
+                            Button(role: .destructive) {
+                                borrar(gasto)
+                            } label: {
+                                Label("Borrar", systemImage: "trash")
+                            }
+                        }
+                    }
+                    .swipeActions(edge: .leading) {
+                        if almacen.esEmpresa {
+                            // El justificante (ticket o factura) va como los billetes, con el ID del gasto.
+                            Button {
+                                hoja = .billetes(reservaId: gasto.id, titulo: "Justificante · \(gasto.concepto)")
+                            } label: {
+                                Label("Justificante", systemImage: "doc.text.image")
+                            }
+                            .tint(Tema.marino)
+                        }
+                    }
+                    .contextMenu {
+                        if almacen.esEmpresa && almacen.soyGestor {
+                            ForEach(AprobacionGasto.allCases) { estado in
+                                Button {
+                                    almacen.cambiarAprobacion(gasto, a: estado)
+                                } label: {
+                                    Label(estado.etiqueta, systemImage: estado == gasto.estadoAprobacion ? "checkmark" : "circle")
+                                }
+                            }
                         }
                     }
             }
@@ -44,23 +73,51 @@ struct GastosSecciones: View {
             Button {
                 hoja = .gasto(nil)
             } label: {
-                Label("Añadir gasto compartido", systemImage: "eurosign.circle.fill")
+                Label(almacen.esEmpresa ? "Añadir gasto" : "Añadir gasto compartido", systemImage: "eurosign.circle.fill")
             }
         } header: {
-            CabeceraSeccion(titulo: "Gastos compartidos")
+            CabeceraSeccion(titulo: almacen.esEmpresa ? "Gastos del viaje" : "Gastos compartidos")
         } footer: {
-            Text(almacen.esGrupo
-                 ? "Cada gasto se reparte a partes iguales entre quienes elijáis al añadirlo. «Pagado» apunta un pago para quedar en paz (no cuenta como gasto). Toca un gasto para editarlo y desliza para borrarlo."
-                 : "Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en Reservas (vuelos, trenes, alojamientos y entradas) aparecen aquí solos, con el total de todas las personas.")
+            Text(textoPie)
         }
 
-        SeccionPagosPareja(escapada: escapada)
+        if almacen.esEmpresa {
+            SeccionAnticipos(escapada: escapada, hoja: $hoja)
+        } else {
+            SeccionPagosPareja(escapada: escapada)
+        }
 
         // Presupuesto repartido por categorías, con sus barras (PresupuestoCategorias.swift).
         SeccionPresupuestoCategorias(escapada: escapada, gastos: gastos)
 
         if !gastos.isEmpty {
             SeccionGastosPorDia(escapada: escapada, gastos: gastos)
+        }
+    }
+
+    private var textoPie: String {
+        if almacen.esEmpresa {
+            return almacen.soyGestor
+                ? "Desliza un gasto a la derecha para ver o añadir su justificante. Mantén pulsado para aprobarlo o rechazarlo. Lo rechazado y lo pagado con la tarjeta de la empresa no se reembolsa."
+                : "Desliza un gasto a la derecha para añadir su justificante (foto del ticket o la factura). Los gestores aprueban cada gasto; si cambias uno ya revisado, vuelve a quedar pendiente."
+        }
+        if almacen.esGrupo {
+            return "Cada gasto se reparte a partes iguales entre quienes elijáis al añadirlo. «Pagado» apunta un pago para quedar en paz (no cuenta como gasto). Toca un gasto para editarlo y desliza para borrarlo."
+        }
+        return "Por defecto se reparte a medias; al añadir un gasto podéis cambiar el reparto. Toca un gasto para editarlo y desliza para borrarlo. Los precios que pongáis en Reservas (vuelos, trenes, alojamientos y entradas) aparecen aquí solos, con el total de todas las personas."
+    }
+
+    /// En una empresa, un gasto aprobado solo lo borra un gestor (también en las reglas).
+    private func puedeBorrar(_ g: Gasto) -> Bool {
+        !almacen.esEmpresa || almacen.soyGestor || g.estadoAprobacion != .aprobado
+    }
+
+    /// Con justificantes, se borran también (sin «Deshacer»: las fotos no se pueden recuperar).
+    private func borrar(_ g: Gasto) {
+        if almacen.billetesDe(reserva: g.id).isEmpty {
+            almacen.borrarConDeshacer(id: g.id, de: .gastos, texto: "Gasto borrado")
+        } else {
+            almacen.borrarReserva(id: g.id, de: .gastos)
         }
     }
 
@@ -159,6 +216,7 @@ struct GastosSecciones: View {
 
     /// "Todo de Ana", "Todo de Eric" o "Reparto 70 / 30" (nil si es a medias).
     private func textoRepartoConNombres(_ gasto: Gasto) -> String? {
+        if almacen.esEmpresa { return nil }             // en una empresa no se reparte
         if almacen.esGrupo { return textoRepartoGrupo(gasto) }
         let pagueYo = gasto.pagadoPorId == sesion.miId
         let pagador = pagueYo ? sesion.miNombre : almacen.nombre(de: gasto.pagadoPorId, miId: sesion.miId)
@@ -187,7 +245,27 @@ struct GastosSecciones: View {
         return "🎫 Reserva: \(gasto.unidades) personas × \(porPersona.formatoDivisa())"
     }
 
-    private func filaGasto(_ gasto: Gasto) -> some View {
+    /// Empresa: «💳 Tarjeta de empresa · Proyecto X · 📎 1».
+    private func textoEmpresa(_ gasto: Gasto) -> String {
+        var partes: [String] = []
+        if gasto.pagoEmpresa { partes.append("💳 Tarjeta de empresa") }
+        if !gasto.centroCoste.isEmpty { partes.append(gasto.centroCoste) }
+        let justificantes = almacen.billetesDe(reserva: gasto.id).count
+        partes.append(justificantes == 0 ? "Sin justificante" : "📎 \(justificantes)")
+        return partes.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func chipsEmpresa(_ gasto: Gasto, fueraDePolitica: Bool) -> some View {
+        HStack(spacing: 4) {
+            Chip(texto: gasto.estadoAprobacion.corta, color: gasto.estadoAprobacion.color)
+            if fueraDePolitica {
+                Chip(texto: "Fuera de política", color: .red)
+            }
+        }
+    }
+
+    private func filaGasto(_ gasto: Gasto, fueraDePolitica: Bool = false) -> some View {
         HStack(spacing: 12) {
             Text(CategoriaGasto.icono(para: gasto.categoria))
                 .font(.title3)
@@ -209,6 +287,12 @@ struct GastosSecciones: View {
                     Text(textoReserva(gasto))
                         .font(.caption2)
                         .foregroundStyle(Tema.tintaSuave)
+                }
+                if almacen.esEmpresa {
+                    Text(textoEmpresa(gasto))
+                        .font(.caption2)
+                        .foregroundStyle(Tema.tintaSuave)
+                    chipsEmpresa(gasto, fueraDePolitica: fueraDePolitica)
                 }
             }
             Spacer()
@@ -254,6 +338,9 @@ struct FormularioGasto: View {
     @State private var modoReparto: ModoReparto = .aMedias
     /// Grupo de amigos: entre quiénes se reparte (GastosGrupo.swift).
     @State private var repartoEntre: Set<String> = []
+    /// Empresa (GastosEmpresa.swift): pagado con la tarjeta de la empresa y centro de coste.
+    @State private var pagoEmpresa = false
+    @State private var centroCoste = ""
     // Tasa oficial del día del gasto (BCE) para gastos de días anteriores.
     @State private var tasaSugerida = ""              // la última tasa puesta sola (si la cambias tú, no se pisa)
     @State private var tasaDelDia: TasaDelDia? = nil
@@ -274,6 +361,8 @@ struct FormularioGasto: View {
             _porcentajePagador = State(initialValue: g.porcentajePagador)
             _modoReparto = State(initialValue: ModoReparto.para(g.porcentajePagador))
             _repartoEntre = State(initialValue: Set(g.repartoEntre))
+            _pagoEmpresa = State(initialValue: g.pagoEmpresa)
+            _centroCoste = State(initialValue: g.centroCoste)
         } else {
             _concepto = State(initialValue: "")
             _importeTexto = State(initialValue: "")
@@ -298,7 +387,8 @@ struct FormularioGasto: View {
     private var equivalenteEuros: Double { importe * tasa }
 
     private var puedeGuardar: Bool {
-        !concepto.recortado.isEmpty && importe > 0 && tasa > 0 && (!almacen.esGrupo || !repartoEntre.isEmpty)
+        !concepto.recortado.isEmpty && importe > 0 && tasa > 0
+            && (!almacen.esGrupo || almacen.esEmpresa || !repartoEntre.isEmpty)
     }
 
     private var divisasSugeridas: [String] {
@@ -383,7 +473,18 @@ struct FormularioGasto: View {
                 }
 
                 Section {
-                    if almacen.esGrupo {
+                    if almacen.esEmpresa {
+                        // Empresa: quién lo adelantó o si fue con la tarjeta de la empresa.
+                        Toggle("Pagado con la tarjeta de la empresa", isOn: $pagoEmpresa)
+                        if !pagoEmpresa {
+                            Picker("¿Quién lo adelantó?", selection: $pagadoPorId) {
+                                ForEach(pagadores) { p in
+                                    Text(p.nombre).tag(p.id)
+                                }
+                            }
+                        }
+                        TextField("Centro de coste o proyecto (opcional)", text: $centroCoste)
+                    } else if almacen.esGrupo {
                         // Con varios amigos, un desplegable (los botones no caben).
                         Picker("¿Quién pagó?", selection: $pagadoPorId) {
                             ForEach(pagadores) { p in
@@ -402,14 +503,18 @@ struct FormularioGasto: View {
 
                     DatePicker("Fecha", selection: $fecha, displayedComponents: .date)
                 } header: {
-                    Text("Reparto y categoría")
+                    Text(almacen.esEmpresa ? "Pago y categoría" : "Reparto y categoría")
                 } footer: {
-                    if !almacen.esGrupo, let texto = textoPieReparto {
+                    if almacen.esEmpresa {
+                        Text(pagoEmpresa
+                             ? "Pagado por la empresa: no se reembolsa a nadie."
+                             : "Lo adelantado se suma a lo que la empresa debe reembolsar. El justificante se añade desde la lista de gastos, deslizando el gasto.")
+                    } else if !almacen.esGrupo, let texto = textoPieReparto {
                         Text(texto)
                     }
                 }
 
-                if almacen.esGrupo {
+                if almacen.esGrupo && !almacen.esEmpresa {
                     SelectorRepartoGrupo(seleccion: $repartoEntre, importe: equivalenteEuros)
                 }
             }
@@ -434,7 +539,7 @@ struct FormularioGasto: View {
                     aplicarTasaSugerida()
                 }
                 // Grupo: por defecto, entre todos (también en los gastos de antes, sin lista).
-                if almacen.esGrupo && repartoEntre.isEmpty {
+                if almacen.esGrupo && !almacen.esEmpresa && repartoEntre.isEmpty {
                     let todos = almacen.miembros.map(\.id)
                     if let g = existente {
                         repartoEntre = Set(CuentasGrupo.participantes(g, todos: todos))
@@ -619,7 +724,15 @@ struct FormularioGasto: View {
         g.pagadoPorId = pagadoPorId.isEmpty ? sesion.miId : pagadoPorId
         g.categoria = categoria
         g.fecha = fecha
-        if almacen.esGrupo {
+        if almacen.esEmpresa {
+            // Empresa: no se reparte; cuenta quién lo adelantó (GastosEmpresa.swift).
+            g.repartoEntre = []
+            g.porcentajePagador = 50
+            g.pagoEmpresa = pagoEmpresa
+            g.centroCoste = centroCoste.recortado
+            // Un viajero que cambia un gasto ya revisado lo deja otra vez pendiente.
+            if !almacen.soyGestor { g.aprobacion = AprobacionGasto.pendiente.rawValue }
+        } else if almacen.esGrupo {
             // Grupo: a partes iguales entre los marcados (el porcentaje ya no cuenta).
             g.repartoEntre = repartoEntre.sorted()
             g.porcentajePagador = 50

@@ -68,6 +68,8 @@ struct NuevaEscapadaView: View {
     @State private var diasRevelar = 0
     @State private var presupuestoTexto = ""
     @State private var paisCodigo = ""
+    /// Empresa: quiénes viajan (vacío = todo el equipo).
+    @State private var viajeros: Set<String> = []
 
     @State private var destinoConfirmado = ""
     @State private var mostrarSugerencias = false
@@ -236,14 +238,21 @@ struct NuevaEscapadaView: View {
                             Text("Escribe solo el número (ej: 600 o 600,50).")
                                 .foregroundStyle(.red)
                         } else {
-                            Text("Lo que queréis gastar entre los dos en todo el viaje. Podéis cambiarlo hasta el día antes de salir.")
+                            Text(almacen.esGrupo
+                                 ? "Lo que queréis gastar entre todos en el viaje. Se puede cambiar hasta el día antes de salir."
+                                 : "Lo que queréis gastar entre los dos en todo el viaje. Podéis cambiarlo hasta el día antes de salir.")
                         }
                     } else {
                         Text("El viaje ya ha empezado, así que el presupuesto ya no se puede cambiar.")
                     }
                 }
 
-                if puedeEditarSorpresa {
+                // Empresa: quiénes van a este viaje (Empresa.swift). Solo lo cambia un gestor.
+                if almacen.esEmpresa {
+                    SeccionViajeros(seleccion: $viajeros, editable: almacen.soyGestor)
+                }
+
+                if puedeEditarSorpresa && !almacen.esEmpresa {
                     Section {
                         Toggle("🎁 Plan sorpresa para mi pareja", isOn: $esSorpresa)
                         if esSorpresa {
@@ -264,7 +273,9 @@ struct NuevaEscapadaView: View {
                 }
             }
             .fondoPapel()
-            .navigationTitle(existente == nil ? "Nueva escapada" : "Editar escapada")
+            .navigationTitle(almacen.esEmpresa
+                             ? (existente == nil ? "Nuevo viaje" : "Editar viaje")
+                             : (existente == nil ? "Nueva escapada" : "Editar escapada"))
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { cargarSiHaceFalta() }
             .onChange(of: inicio) { _, nuevo in
@@ -325,6 +336,7 @@ struct NuevaEscapadaView: View {
         diasRevelar = e.diasRevelarAntes
         presupuestoTexto = e.tienePresupuesto ? textoImporte(e.presupuesto) : ""
         paisCodigo = e.paisCodigo
+        viajeros = Set(e.viajeros)
     }
 
     private func textoImporte(_ valor: Double) -> String {
@@ -397,6 +409,9 @@ struct NuevaEscapadaView: View {
                 if puedeEditarPresupuesto, let p = presupuesto {
                     campos["presupuesto"] = p
                 }
+                if almacen.esEmpresa && almacen.soyGestor {
+                    campos["viajeros"] = viajeros.sorted()
+                }
                 if !pais.isEmpty {
                     campos["paisCodigo"] = pais
                 } else if destinoLimpio != e.destino {
@@ -420,6 +435,7 @@ struct NuevaEscapadaView: View {
                 nueva.creadaEn = Date()
                 nueva.presupuesto = presupuesto ?? 0
                 nueva.paisCodigo = pais
+                if almacen.esEmpresa { nueva.viajeros = viajeros.sorted() }
                 almacen.guardar(nueva, en: .escapadas)
             }
             dismiss()

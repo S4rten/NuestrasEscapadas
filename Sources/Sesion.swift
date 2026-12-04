@@ -6,6 +6,8 @@ import SwiftUI
 enum TipoEspacio: String, Codable, CaseIterable, Identifiable {
     case pareja
     case grupo
+    /// Viajes de trabajo: gestores y viajeros, visados y un aspecto más profesional (Empresa.swift).
+    case empresa
 
     var id: String { rawValue }
 
@@ -13,6 +15,7 @@ enum TipoEspacio: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .pareja: return "En pareja"
         case .grupo: return "Grupo de amigos"
+        case .empresa: return "Empresa"
         }
     }
 
@@ -20,6 +23,7 @@ enum TipoEspacio: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .pareja: return "Nuestras escapadas"
         case .grupo: return "Escapadas con amigos"
+        case .empresa: return "Viajes de empresa"
         }
     }
 
@@ -27,6 +31,7 @@ enum TipoEspacio: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .pareja: return "💑"
         case .grupo: return "🍻"
+        case .empresa: return "💼"
         }
     }
 }

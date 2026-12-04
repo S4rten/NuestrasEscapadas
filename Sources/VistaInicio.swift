@@ -93,13 +93,16 @@ struct InicioView: View {
             .tabItem { Label("Recuerdos", systemImage: "heart.fill") }
             .tag(2)
 
-            NavigationStack {
-                DeseosView()
-                    .navigationTitle("Deseos")
+            // En una empresa no hay lista de deseos (Empresa.swift).
+            if !almacen.esEmpresa {
+                NavigationStack {
+                    DeseosView()
+                        .navigationTitle("Deseos")
+                }
+                .id(reinicios[3])
+                .tabItem { Label("Deseos", systemImage: "star.fill") }
+                .tag(3)
             }
-            .id(reinicios[3])
-            .tabItem { Label("Deseos", systemImage: "star.fill") }
-            .tag(3)
         }
         .onChange(of: pestana) { anterior, _ in
             if reinicios.indices.contains(anterior) {
@@ -185,7 +188,10 @@ struct ProximasView: View {
                 AvisoCaducidadApp()
 
                 // «Un iPhone quiere entrar» con el espacio cerrado (PedirEntrada.swift).
-                TarjetaSolicitudesEntrada()
+                // En una empresa, solo a los gestores.
+                if almacen.soyGestor {
+                    TarjetaSolicitudesEntrada()
+                }
 
                 if case .error(let mensaje) = almacen.estado {
                     BannerError(mensaje: mensaje)
@@ -289,9 +295,14 @@ struct ProximasView: View {
                     }
                 }
 
-                // Hucha común para el próximo viaje.
+                // Hucha común para el próximo viaje. En una empresa, el panel de visados
+                // para los gestores (Empresa.swift).
                 if almacen.escapadasCargadas {
-                    TarjetaHucha()
+                    if almacen.esEmpresa {
+                        if almacen.soyGestor { TarjetaPanelVisados() }
+                    } else {
+                        TarjetaHucha()
+                    }
                 }
             }
             .padding()

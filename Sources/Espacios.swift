@@ -61,6 +61,19 @@ struct SeccionEspacio: View {
 
     private var tipo: TipoEspacio { almacen.tipoEspacio }
 
+    private var textoPie: String {
+        switch tipo {
+        case .empresa:
+            return almacen.soyGestor
+                ? "Sois gestor de viajes: elegís quién viaja, seguís los visados y decidís quién entra. Podéis nombrar más gestores en Seguridad."
+                : "Los gestores de viajes eligen quién viaja y deciden quién entra. Vosotros podéis actualizar el estado de vuestro visado en cada viaje."
+        case .grupo:
+            return "Un grupo puede tener las personas que queráis: cada gasto se reparte entre quienes elijáis y la app calcula quién paga a quién."
+        case .pareja:
+            return "Para viajar con amigos, crea otro espacio desde el botón de arriba a la izquierda en Próximas (junto a tu nombre); podréis cambiar de uno a otro cuando queráis."
+        }
+    }
+
     private var cambiado: Bool {
         titulo.recortado != almacen.tituloEspacio || emoji.recortado != almacen.emojiEspacio
     }
@@ -78,7 +91,8 @@ struct SeccionEspacio: View {
                 TextField(tipo.tituloPorDefecto, text: $titulo)
                     .textInputAutocapitalization(.sentences)
             }
-            if cambiado {
+            .disabled(!almacen.soyGestor)       // en una empresa, solo los gestores
+            if cambiado && almacen.soyGestor {
                 Button("Guardar título y emoji") {
                     almacen.guardarDatosEspacio(titulo: titulo, emoji: emoji, tipo: tipo)
                     sesion.actualizarDatos(codigo: sesion.codigo, titulo: titulo.recortado,
@@ -97,9 +111,7 @@ struct SeccionEspacio: View {
         } header: {
             Text("Este espacio")
         } footer: {
-            Text(tipo == .grupo
-                 ? "Un grupo puede tener las personas que queráis: cada gasto se reparte entre quienes elijáis y la app calcula quién paga a quién."
-                 : "Para viajar con amigos, crea otro espacio desde el botón de arriba a la izquierda en Próximas (junto a tu nombre); podréis cambiar de uno a otro cuando queráis.")
+            Text(textoPie)
         }
         .onAppear {
             titulo = almacen.tituloEspacio

@@ -73,15 +73,18 @@ struct YaVividoView: View {
                 )
             } else {
                 Section {
-                    NavigationLink {
-                        PasaporteSellosView()
-                    } label: {
-                        Label("Pasaporte de sellos", systemImage: "seal.fill")
-                    }
-                    NavigationLink {
-                        AnoEnEscapadasView()
-                    } label: {
-                        Label("Vuestro año en escapadas", systemImage: "book.closed.fill")
+                    // Sellos y anuario: no en una empresa (Empresa.swift).
+                    if !almacen.esEmpresa {
+                        NavigationLink {
+                            PasaporteSellosView()
+                        } label: {
+                            Label("Pasaporte de sellos", systemImage: "seal.fill")
+                        }
+                        NavigationLink {
+                            AnoEnEscapadasView()
+                        } label: {
+                            Label("Vuestro año en escapadas", systemImage: "book.closed.fill")
+                        }
                     }
                     NavigationLink {
                         EstadisticasView()

@@ -90,6 +90,8 @@ enum Coleccion: String, CaseIterable {
     case regalos                            // regalos y encargos para la familia (Lista, Regalos.swift)
     case coches                             // coches de alquiler (Reservas, CocheAlquiler.swift)
     case planes                             // planes de un día: teatro, cine… (PlanesSueltos.swift)
+    case visados                            // estado del visado de cada viajero (empresa, Empresa.swift)
+    case anticipos                          // anticipos, reembolsos y devoluciones (empresa, GastosEmpresa.swift)
 }
 
 struct Miembro: Identifiable, Hashable {
@@ -160,6 +162,8 @@ struct Escapada: Identifiable, Codable {
     /// Reparto del presupuesto por categoría de gasto ("Comida" -> 300). Vacío = sin repartir.
     /// La web no lo usa: al editar un viaje guarda con merge, así que no lo borra.
     var presupuestoCategorias: [String: Double] = [:]
+    /// Empresa: quiénes viajan (IDs de miembro). Vacío = todo el equipo (Empresa.swift).
+    var viajeros: [String] = []
 
     enum CodingKeys: String, CodingKey {
         case id, titulo, destino, latitud, longitud, divisaDestino, fechaInicio, fechaFin, icono
@@ -167,6 +171,7 @@ struct Escapada: Identifiable, Codable {
         case momentoFavorito, recuerdo, valoracion, creadaEn
         case presupuesto, paisCodigo
         case presupuestoCategorias
+        case viajeros
     }
 
     // MARK: Cálculos
@@ -232,6 +237,7 @@ extension Escapada {
         presupuesto = c.valor(.presupuesto, 0.0)
         paisCodigo = c.valor(.paisCodigo, "")
         presupuestoCategorias = c.valor(.presupuestoCategorias, [String: Double]())
+        viajeros = c.valor(.viajeros, [String]())
     }
 }
 
@@ -530,6 +536,10 @@ struct Gasto: Identifiable, Codable {
     /// Grupos de amigos: entre quiénes se reparte (a partes iguales). Vacío = como siempre
     /// en pareja (porcentajePagador); en un grupo, entre todos (GastosGrupo.swift).
     var repartoEntre: [String] = []
+    // Empresa (GastosEmpresa.swift). En pareja y grupo no se usan.
+    var pagoEmpresa: Bool = false           // pagado con la tarjeta de la empresa: no se reembolsa
+    var centroCoste: String = ""            // centro de coste o proyecto
+    var aprobacion: String = ""             // "" = pendiente, "aprobado" o "rechazado" (solo gestores)
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, concepto, importe, importeOriginal, codigoDivisa, tasaAEuros
@@ -538,6 +548,7 @@ struct Gasto: Identifiable, Codable {
         case reservaId
         case unidades
         case repartoEntre
+        case pagoEmpresa, centroCoste, aprobacion
     }
 
     /// Es el precio de una reserva (se edita también desde Reservas).
@@ -570,6 +581,9 @@ extension Gasto {
         reservaId = c.valor(.reservaId, "")
         unidades = max(1, c.valor(.unidades, 1))
         repartoEntre = c.valor(.repartoEntre, [String]())
+        pagoEmpresa = c.valor(.pagoEmpresa, false)
+        centroCoste = c.valor(.centroCoste, "")
+        aprobacion = c.valor(.aprobacion, "")
     }
 }
 
@@ -638,6 +652,10 @@ struct Actividad: Identifiable, Codable {
     var repetiriamos: Bool = false
     var direccion: String = ""              // dirección del sitio elegido en el mapa ("" = sin elegir)
     var grupoDias: String = ""              // mismo valor en las copias de un plan de varios días ("" = un día)
+    // Agenda de empresa (Empresa.swift): reuniones con su contacto y notas.
+    var esReunion: Bool = false
+    var contacto: String = ""               // «Ana López · +34 600…» (lo escribe quien organiza)
+    var notas: String = ""
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, dia, nombreSitio, urlSitio, hora, completada, creadaEn
@@ -646,6 +664,7 @@ struct Actividad: Identifiable, Codable {
         case ambiente, estrellas, repetiriamos
         case direccion
         case grupoDias
+        case esReunion, contacto, notas
     }
 }
 
@@ -669,6 +688,9 @@ extension Actividad {
         repetiriamos = c.valor(.repetiriamos, false)
         direccion = c.valor(.direccion, "")
         grupoDias = c.valor(.grupoDias, "")
+        esReunion = c.valor(.esReunion, false)
+        contacto = c.valor(.contacto, "")
+        notas = c.valor(.notas, "")
     }
 }
 
