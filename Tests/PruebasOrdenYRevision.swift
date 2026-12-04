@@ -99,7 +99,7 @@ final class PruebasOrdenYRevision: XCTestCase {
     func testLoQueSeBorraConUnaEscapada() {
         let conEscapada = Set(Almacen.tabla.filter { $0.idsDeEscapada != nil }.map(\.coleccion))
         XCTAssertEqual(conEscapada, [.vuelos, .trenes, .alojamientos, .gastos, .checklist, .actividades, .ideas,
-                                     .retos, .pagos, .billetes, .opciones, .entradas, .regalos, .coches])
+                                     .retos, .pagos, .billetes, .opciones, .entradas, .regalos, .coches, .visados, .anticipos])
         let aparte = Dictionary(uniqueKeysWithValues: Almacen.tabla.compactMap { t in t.datosAparte.map { (t.coleccion, $0) } })
         XCTAssertEqual(aparte, [.retos: .fotos, .billetes: .billetesDatos])
 
