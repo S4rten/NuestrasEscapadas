@@ -97,6 +97,8 @@ struct ReservasSecciones: View {
         }
 
         // Entradas y tours: museos, parques, espectáculos, free tours, tours de pago…
+        // En una empresa no tienen sentido (Empresa.swift).
+        if !almacen.esEmpresa {
         Section {
             ForEach(almacen.entradasDe(escapada.id)) { entrada in
                 VStack(alignment: .leading, spacing: 8) {
@@ -122,6 +124,7 @@ struct ReservasSecciones: View {
             CabeceraSeccion(titulo: "Entradas y tours")
         } footer: {
             Text("Museos, parques, espectáculos, free tours o tours de pago. Con día salen en la línea del tiempo del Plan. El precio es el de 1 persona: en Gastos se apunta el de todas. En «Billetes» puedes guardar el QR de la entrada.")
+        }
         }
     }
 }

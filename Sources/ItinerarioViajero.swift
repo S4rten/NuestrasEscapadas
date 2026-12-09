@@ -30,7 +30,7 @@ extension Almacen {
             dias.append("Día \(d), \(e.fechaParaDia(d).formatted(estilo))")
             for a in planes {
                 var linea = "• "
-                if let h = a.hora, !a.todoElDia { linea += "\(h.formatted(date: .omitted, time: .shortened)) " }
+                if let tramo = a.tramoHoras { linea += "\(tramo) " }
                 linea += a.esReunion ? "Reunión: \(a.nombreSitio)" : a.nombreSitio
                 dias.append(linea)
                 if !a.direccion.isEmpty { dias.append("   📍 \(a.direccion)") }

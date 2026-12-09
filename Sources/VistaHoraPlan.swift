@@ -31,6 +31,8 @@ struct FormularioHoraPlan: View {
     @State private var esReunion: Bool
     @State private var contacto: String
     @State private var notas: String
+    @State private var conFin: Bool
+    @State private var horaFin: Date
 
     init(actividad: Actividad, escapada: Escapada) {
         self.actividad = actividad
@@ -45,6 +47,9 @@ struct FormularioHoraPlan: View {
         _esReunion = State(initialValue: actividad.esReunion)
         _contacto = State(initialValue: actividad.contacto)
         _notas = State(initialValue: actividad.notas)
+        _conFin = State(initialValue: actividad.horaFin != nil)
+        _horaFin = State(initialValue: actividad.horaFin
+                         ?? (actividad.hora ?? Date().conHora(10)).addingTimeInterval(3600))
     }
 
     var body: some View {
@@ -98,7 +103,14 @@ struct FormularioHoraPlan: View {
                 // Empresa: es una reunión, con quién y lo que hay que llevar (Empresa.swift).
                 if almacen.esEmpresa {
                     Section {
-                        Toggle("Es una reunión", isOn: $esReunion)
+                        Toggle("Es una reunión o junta", isOn: $esReunion)
+                        // Hasta qué hora (solo con hora fija).
+                        if !todoElDia && conHora {
+                            Toggle("Hora de fin", isOn: $conFin)
+                            if conFin {
+                                DatePicker("Termina", selection: $horaFin, displayedComponents: .hourAndMinute)
+                            }
+                        }
                         TextField("Contacto (nombre, teléfono o correo)", text: $contacto)
                         TextField("Notas (orden del día, qué llevar…)", text: $notas, axis: .vertical)
                             .lineLimit(2...5)
@@ -216,6 +228,14 @@ struct FormularioHoraPlan: View {
         if esReunion != actividad.esReunion { c["esReunion"] = esReunion }
         if contacto.recortado != actividad.contacto { c["contacto"] = contacto.recortado }
         if notas.recortado != actividad.notas { c["notas"] = notas.recortado }
+        // La hora de fin, en el día elegido (sin hora fija o «todo el día», sin fin).
+        if !todoElDia && conHora && conFin {
+            let fin = escapada.fechaParaDia(dia).combinando(horaDe: horaFin)
+            let inicio = escapada.fechaParaDia(dia).combinando(horaDe: hora)
+            if fin > inicio { c["horaFin"] = fin } else { c["horaFin"] = NSNull() }
+        } else if actividad.horaFin != nil {
+            c["horaFin"] = NSNull()
+        }
         return c
     }
 
@@ -242,6 +262,7 @@ struct FormularioHoraPlan: View {
         var campos: [String: Any] = camposUbicacion()
         campos.merge(camposAgenda()) { _, nuevo in nuevo }
         campos["hora"] = NSNull()
+        if actividad.horaFin != nil { campos["horaFin"] = NSNull() }   // sin hora, sin hora de fin
         campos["todoElDia"] = false
         if dia != actividad.dia { campos["dia"] = dia }
         aplicarVariosDias(&campos)

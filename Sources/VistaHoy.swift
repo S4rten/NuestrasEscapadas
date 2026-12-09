@@ -131,6 +131,7 @@ extension Almacen {
             }
             // Agenda de empresa: reunión con su contacto y notas (Empresa.swift).
             if actividad.esReunion { subtitulo = actividad.todoElDia ? "Reunión · todo el día" : "Reunión" }
+            if actividad.horaFin != nil, let tramo = actividad.tramoHoras { subtitulo += " · \(tramo)" }
             if !actividad.contacto.isEmpty { subtitulo += " · 👤 \(actividad.contacto)" }
             if !actividad.notas.isEmpty { subtitulo += " · 📝 \(actividad.notas)" }
             lista.append(EventoLinea(

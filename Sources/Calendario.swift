@@ -273,8 +273,13 @@ enum Calendario {
                 lista.append(EventoCalendario(titulo: "🌞 \(a.nombreSitio)", inicio: dia, fin: dia, todoElDia: true,
                                               lugar: "\(a.nombreSitio), \(escapada.destino)", notas: a.urlSitio))
             } else if let hora = a.hora {
-                lista.append(EventoCalendario(titulo: "📍 \(a.nombreSitio)", inicio: hora, fin: hora.addingTimeInterval(3600),
-                                              lugar: "\(a.nombreSitio), \(escapada.destino)", notas: a.urlSitio,
+                // Reuniones de empresa: hasta su hora de fin, en su lugar y con quién y notas.
+                let fin = a.horaFin.flatMap { $0 > hora ? $0 : nil } ?? hora.addingTimeInterval(3600)
+                let lugar = a.direccion.isEmpty ? "\(a.nombreSitio), \(escapada.destino)" : a.direccion
+                let notas = [a.contacto.isEmpty ? "" : "Con: \(a.contacto)", a.notas, a.urlSitio]
+                    .filter { !$0.isEmpty }.joined(separator: "\n")
+                lista.append(EventoCalendario(titulo: "\(a.esReunion ? "💼" : "📍") \(a.nombreSitio)", inicio: hora, fin: fin,
+                                              lugar: lugar, notas: notas,
                                               alarmaMinutos: 30))
             }
         }

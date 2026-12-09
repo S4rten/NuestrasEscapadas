@@ -18,7 +18,10 @@ struct GastosSecciones: View {
         let hayPareja = almacen.hayPareja(miId: sesion.miId)
         let totalReservas = gastos.filter { $0.esDeReserva }.reduce(0) { $0 + $1.importe }
 
-        SeccionPresupuesto(escapada: escapada, gastado: resumen.total, hoja: $hoja, deReservas: totalReservas)
+        // En una empresa no hay presupuesto ni gastos por día (manda la política de gastos).
+        if !almacen.esEmpresa {
+            SeccionPresupuesto(escapada: escapada, gastado: resumen.total, hoja: $hoja, deReservas: totalReservas)
+        }
 
         let fuera = almacen.gastosFueraDePolitica(escapada, gastos: gastos)
 
@@ -87,11 +90,13 @@ struct GastosSecciones: View {
             SeccionPagosPareja(escapada: escapada)
         }
 
-        // Presupuesto repartido por categorías, con sus barras (PresupuestoCategorias.swift).
-        SeccionPresupuestoCategorias(escapada: escapada, gastos: gastos)
+        if !almacen.esEmpresa {
+            // Presupuesto repartido por categorías, con sus barras (PresupuestoCategorias.swift).
+            SeccionPresupuestoCategorias(escapada: escapada, gastos: gastos)
 
-        if !gastos.isEmpty {
-            SeccionGastosPorDia(escapada: escapada, gastos: gastos)
+            if !gastos.isEmpty {
+                SeccionGastosPorDia(escapada: escapada, gastos: gastos)
+            }
         }
     }
 

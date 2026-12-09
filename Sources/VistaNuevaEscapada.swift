@@ -212,6 +212,8 @@ struct NuevaEscapadaView: View {
                     }
                 }
 
+                // En una empresa no hay presupuesto (manda la política de gastos).
+                if !almacen.esEmpresa {
                 Section {
                     if puedeEditarPresupuesto {
                         HStack {
@@ -245,6 +247,7 @@ struct NuevaEscapadaView: View {
                     } else {
                         Text("El viaje ya ha empezado, así que el presupuesto ya no se puede cambiar.")
                     }
+                }
                 }
 
                 // Empresa: quiénes van a este viaje (Empresa.swift). Solo lo cambia un gestor.

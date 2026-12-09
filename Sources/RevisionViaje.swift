@@ -144,7 +144,7 @@ extension Almacen {
         let trenes = trenesDe(e.id)
         let alojamientos = alojamientosDe(e.id)
         let actividades = actividadesDe(e.id)
-        let entradas = entradasDe(e.id)
+        let entradas = esEmpresa ? [] : entradasDe(e.id)     // en una empresa no hay entradas ni tours
 
         // ------------------------------------------------------------------
         // Vuelos y trenes
@@ -571,7 +571,7 @@ extension Almacen {
             }
         }
 
-        if e.tienePresupuesto {
+        if e.tienePresupuesto && !esEmpresa {        // en una empresa no hay presupuesto
             let total = totalGastado(e.id)
             if total > e.presupuesto {
                 punto("presupuesto", .revisar, "💶", "Os habéis pasado del presupuesto",

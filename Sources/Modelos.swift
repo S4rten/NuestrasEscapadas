@@ -656,6 +656,7 @@ struct Actividad: Identifiable, Codable {
     var esReunion: Bool = false
     var contacto: String = ""               // «Ana López · +34 600…» (lo escribe quien organiza)
     var notas: String = ""
+    var horaFin: Date? = nil                // a qué hora acaba la reunión (nil = sin hora de fin)
 
     enum CodingKeys: String, CodingKey {
         case id, escapadaId, dia, nombreSitio, urlSitio, hora, completada, creadaEn
@@ -665,6 +666,15 @@ struct Actividad: Identifiable, Codable {
         case direccion
         case grupoDias
         case esReunion, contacto, notas
+        case horaFin
+    }
+
+    /// «9:00–10:30» (o solo «9:00»; nil sin hora o si es de todo el día).
+    var tramoHoras: String? {
+        guard !todoElDia, let h = hora else { return nil }
+        let inicio = h.formatted(date: .omitted, time: .shortened)
+        guard let f = horaFin, f > h else { return inicio }
+        return "\(inicio)–\(f.formatted(date: .omitted, time: .shortened))"
     }
 }
 
@@ -691,6 +701,7 @@ extension Actividad {
         esReunion = c.valor(.esReunion, false)
         contacto = c.valor(.contacto, "")
         notas = c.valor(.notas, "")
+        horaFin = try? c.decodeIfPresent(Date.self, forKey: .horaFin)
     }
 }
 

@@ -26,6 +26,13 @@ struct PlanSecciones: View {
     @State private var diasElegidos: Set<Int> = []
     @State private var borrandoGrupo: Actividad? = nil     // plan de varios días que se quiere borrar
     @State private var anadiendo = false                   // el formulario de «Añadir un plan» está abierto
+    // Agenda de empresa: reuniones y juntas del día (formulario propio, seccionAnadirReunion).
+    @State private var esReunion = true
+    @State private var inicioReunion = Date().conHora(9)
+    @State private var conFin = true
+    @State private var finReunion = Date().conHora(10)
+    @State private var contacto = ""
+    @State private var notas = ""
     @FocusState private var nombreEnfocado: Bool
 
     /// Modo "Hoy": si estáis de viaje, el Plan se abre directamente en el día de hoy.
@@ -65,7 +72,9 @@ struct PlanSecciones: View {
             let visibles = soloPendientes ? eventos.filter { !$0.completada } : eventos
 
             if eventos.isEmpty {
-                Text(escapada.totalDias > 1 ? "Aún no hay nada planeado para el día \(diaActivo)." : "Aún no hay nada planeado.")
+                Text(almacen.esEmpresa
+                     ? (escapada.totalDias > 1 ? "Aún no hay reuniones el día \(diaActivo)." : "Aún no hay reuniones.")
+                     : (escapada.totalDias > 1 ? "Aún no hay nada planeado para el día \(diaActivo)." : "Aún no hay nada planeado."))
                     .font(.subheadline)
                     .foregroundStyle(Tema.tintaSuave)
             } else if visibles.isEmpty {
@@ -94,7 +103,10 @@ struct PlanSecciones: View {
                         nombreEnfocado = true
                     }
                 } label: {
-                    Label(escapada.totalDias > 1 ? "Añadir un plan al día \(diaActivo)" : "Añadir un plan", systemImage: "plus.circle.fill")
+                    Label(almacen.esEmpresa
+                          ? (escapada.totalDias > 1 ? "Añadir reunión al día \(diaActivo)" : "Añadir reunión")
+                          : (escapada.totalDias > 1 ? "Añadir un plan al día \(diaActivo)" : "Añadir un plan"),
+                          systemImage: "plus.circle.fill")
                         .font(.subheadline.weight(.semibold))
                 }
             }
@@ -110,12 +122,20 @@ struct PlanSecciones: View {
         }
 
         if anadiendo {
-            seccionAnadir
+            // En una empresa, el día son reuniones y juntas: formulario propio.
+            if almacen.esEmpresa {
+                seccionAnadirReunion
+            } else {
+                seccionAnadir
+            }
         }
 
         SeccionMapaDia(escapada: escapada, dia: diaActivo)
 
-        SeccionGastosDelDia(escapada: escapada, dia: diaActivo, hoja: $hoja)
+        // En una empresa, los gastos van solo en su pestaña (no por días).
+        if !almacen.esEmpresa {
+            SeccionGastosDelDia(escapada: escapada, dia: diaActivo, hoja: $hoja)
+        }
     }
 
     // MARK: Cabecera del día
@@ -212,6 +232,82 @@ struct PlanSecciones: View {
             Text(textoCabeceraAnadir)
         } footer: {
             Text("En «Ubicación exacta» escribe el sitio y elige una de las sugerencias del mapa: así sale justo en el mapa del día y «Cómo llegar» te lleva a la puerta. Si no la pones, la app lo busca sola por el nombre. «Ocupa todo el día» es para planes como un parque de atracciones o una excursión: se queda fijo arriba del día. «Varios días» pone el mismo plan en cada día que marques (por ejemplo, 3 días en Mérida), como «todo el día». «Si llueve» sirve para proponeros un plan B cuando el día venga con lluvia.")
+        }
+    }
+
+    // MARK: Añadir una reunión (empresa)
+
+    private var seccionAnadirReunion: some View {
+        Section {
+            Picker("Tipo", selection: $esReunion) {
+                Text("💼 Reunión o junta").tag(true)
+                Text("📌 Otra cita").tag(false)
+            }
+            .pickerStyle(.segmented)
+
+            TextField(esReunion ? "Asunto (ej: Junta con el cliente)" : "Qué (ej: Comida de trabajo, traslado…)", text: $nombre)
+                .focused($nombreEnfocado)
+
+            // Varios días: ferias, congresos… (el mismo en cada día marcado, como «todo el día»).
+            if escapada.totalDias > 1 {
+                Toggle("Varios días (feria, congreso…)", isOn: $variosDias)
+                    .onChange(of: variosDias) { _, activo in
+                        if activo && diasElegidos.isEmpty { diasElegidos = [diaActivo] }
+                    }
+            }
+            if enVariosDias {
+                SelectorVariosDias(escapada: escapada, seleccion: $diasElegidos)
+                Text(textoVariosDias)
+                    .font(.caption)
+                    .foregroundStyle(Tema.tintaSuave)
+            } else {
+                Toggle("Todo el día", isOn: $todoElDia)
+                if !todoElDia {
+                    DatePicker("Empieza", selection: $inicioReunion, displayedComponents: .hourAndMinute)
+                        .onChange(of: inicioReunion) { antes, nuevo in
+                            // La hora de fin se mueve con la de inicio (misma duración).
+                            let duracion = max(15 * 60, finReunion.timeIntervalSince(antes))
+                            finReunion = nuevo.addingTimeInterval(duracion)
+                        }
+                    Toggle("Hora de fin", isOn: $conFin)
+                    if conFin {
+                        DatePicker("Termina", selection: $finReunion, displayedComponents: .hourAndMinute)
+                    }
+                }
+            }
+
+            // Lugar: oficina, hotel, sala… (se elige del mapa; si no, no se busca solo).
+            CampoUbicacionPlan(texto: $ubicacionTexto, elegida: $ubicacionElegida, escapada: escapada)
+
+            TextField("Con quién (nombre, teléfono o correo)", text: $contacto)
+                .textContentType(.name)
+            TextField("Notas (orden del día, qué llevar…)", text: $notas, axis: .vertical)
+                .lineLimit(2...5)
+            TextField("Enlace de videollamada o documentos (opcional)", text: $url)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+            Button {
+                anadir()
+            } label: {
+                Label(textoBotonAnadir, systemImage: "plus.circle.fill")
+                    .font(.headline)
+            }
+            .disabled(nombre.recortado.isEmpty || (enVariosDias && diasElegidos.isEmpty))
+
+            Button {
+                nombreEnfocado = false
+                anadiendo = false
+            } label: {
+                Text("Cerrar")
+                    .foregroundStyle(Tema.tintaSuave)
+            }
+        } header: {
+            Text(enVariosDias ? "Añadir en varios días"
+                 : (escapada.totalDias > 1 ? "Agenda del día \(diaActivo)" : "Agenda"))
+        } footer: {
+            Text("Sale en la agenda del día con la hora, el lugar y con quién. La ve todo el equipo y va en el itinerario del viajero (PDF). En «Lugar» elige una sugerencia del mapa para que «Cómo llegar» os lleve a la puerta.")
         }
     }
 
@@ -539,6 +635,21 @@ struct PlanSecciones: View {
             actividad.ubicacionBuscada = true
             actividad.direccion = lugar.direccion
         }
+        if almacen.esEmpresa {
+            // Reunión o cita: siempre con hora (salvo «todo el día»), con quién y notas.
+            let fecha = escapada.fechaParaDia(diaActivo)
+            actividad.esReunion = esReunion
+            actividad.contacto = contacto.recortado
+            actividad.notas = notas.recortado
+            let conHoras = !todoElDia && !enVariosDias          // varios días = «todo el día»
+            actividad.hora = conHoras ? fecha.combinando(horaDe: inicioReunion) : nil
+            if conHoras && conFin, let h = actividad.hora {
+                let fin = fecha.combinando(horaDe: finReunion)
+                actividad.horaFin = fin > h ? fin : nil
+            }
+            // «Junta con el cliente» no es un sitio: sin lugar elegido, no se busca en el mapa.
+            if ubicacionElegida == nil { actividad.ubicacionBuscada = true }
+        }
         if enVariosDias {
             // El mismo plan en cada día marcado, como «todo el día».
             let dias = diasElegidos.filter { (1...escapada.totalDias).contains($0) }
@@ -556,6 +667,13 @@ struct PlanSecciones: View {
         ambiente = ""
         ubicacionTexto = ""
         ubicacionElegida = nil
+        contacto = ""
+        notas = ""
+        // La siguiente reunión, por defecto, empieza cuando acaba esta (el fin se mueve
+        // solo con la misma duración: onChange de inicioReunion).
+        if almacen.esEmpresa && conFin && finReunion > inicioReunion {
+            inicioReunion = finReunion
+        }
     }
 
     /// El plan (actividad) de una fila de la línea del tiempo, si lo es.

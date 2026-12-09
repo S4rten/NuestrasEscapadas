@@ -186,7 +186,8 @@ struct DetalleEscapadaView: View {
                 case .lista:
                     SeccionFichaPais(escapada: e)
                     SeccionGuiaDestino(escapada: e)
-                    ListaSecciones(escapada: e, mostrarIdeas: true, hoja: $hoja)
+                    // En una empresa, la checklist va sin «Notas rápidas e ideas».
+                    ListaSecciones(escapada: e, mostrarIdeas: !almacen.esEmpresa, hoja: $hoja)
                     if !almacen.esEmpresa {
                         SeccionRegalos(escapada: e, hoja: $hoja)
                     }
@@ -353,7 +354,8 @@ struct DetalleEscapadaView: View {
                 hoja = .necesito(CosaNecesaria.bano.rawValue)
             }
             // Si vais en coche: sitios que merecen una parada (ParadasCamino.swift).
-            if almacen.vaisEnCoche(e) {
+            // (En una empresa no: no tiene sentido.)
+            if !almacen.esEmpresa && almacen.vaisEnCoche(e) {
                 BotonHerramienta(titulo: "Paradas", icono: "signpost.right") {
                     hoja = .paradas
                 }
@@ -362,10 +364,10 @@ struct DetalleEscapadaView: View {
     }
 
     /// Pestañas de la ficha: Recuerdo solo cuando ya se ha vivido; en una empresa, sin
-    /// Retos ni Recuerdo (Empresa.swift).
+    /// Opciones, Retos ni Recuerdo (Empresa.swift).
     private func pestanasDe(_ e: Escapada) -> [PestanaDetalle] {
         PestanaDetalle.allCases.filter { p in
-            if almacen.esEmpresa && (p == .retos || p == .recuerdo) { return false }
+            if almacen.esEmpresa && (p == .opciones || p == .retos || p == .recuerdo) { return false }
             return p != .recuerdo || e.yaVivida
         }
     }

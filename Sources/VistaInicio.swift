@@ -54,6 +54,16 @@ struct InicioView: View {
                         }
                         ToolbarItem(placement: .topBarTrailing) {
                             // Escapada (varios días, con todo) o plan de un día (teatro, cine…).
+                            // En una empresa no hay planes de un día: el + crea un viaje.
+                            if almacen.esEmpresa {
+                                Button {
+                                    mostrandoNueva = true
+                                } label: {
+                                    Image(systemName: "plus.circle.fill")
+                                        .font(.title3)
+                                }
+                                .accessibilityLabel("Nuevo viaje")
+                            } else {
                             Menu {
                                 Button {
                                     mostrandoNueva = true
@@ -70,6 +80,7 @@ struct InicioView: View {
                                     .font(.title3)
                             }
                             .accessibilityLabel("Añadir")
+                            }
                         }
                     }
             }
@@ -213,7 +224,9 @@ struct ProximasView: View {
                 // Escapadas y planes de un día juntos, por fecha. El viaje en curso
                 // ya sale como "Hoy": no se repite debajo.
                 let restantes = proximas.filter { $0.id != enCurso?.id }
-                let linea = ElementoProximo.ordenar(escapadas: restantes, planes: almacen.planesProximos)
+                // En una empresa no hay planes de un día.
+                let linea = ElementoProximo.ordenar(escapadas: restantes,
+                                                    planes: almacen.esEmpresa ? [] : almacen.planesProximos)
                 let siguientes = Array(linea.dropFirst())
 
                 TarjetaFechaEspecial { fecha in
@@ -255,11 +268,13 @@ struct ProximasView: View {
                         .padding(.top, 60)
                 } else if enCurso == nil {
                     ContentUnavailableView {
-                        Label("Sin escapadas próximas", systemImage: "airplane")
+                        Label(almacen.esEmpresa ? "Sin viajes próximos" : "Sin escapadas próximas", systemImage: "airplane")
                     } description: {
-                        Text("Añade vuestro próximo viaje con el +. Para teatro, cine o una cena, elegid «Nuevo plan de un día».")
+                        Text(almacen.esEmpresa
+                             ? "Añade el próximo viaje de trabajo con el +."
+                             : "Añade vuestro próximo viaje con el +. Para teatro, cine o una cena, elegid «Nuevo plan de un día».")
                     } actions: {
-                        Button("Crear escapada") {
+                        Button(almacen.esEmpresa ? "Crear viaje" : "Crear escapada") {
                             mostrandoNueva = true
                         }
                         .buttonStyle(.borderedProminent)
@@ -268,7 +283,7 @@ struct ProximasView: View {
                 }
 
                 // Planes de un día ya pasados: plegados al final.
-                let pasados = almacen.planesPasados
+                let pasados = almacen.esEmpresa ? [] : almacen.planesPasados
                 if !pasados.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Button {

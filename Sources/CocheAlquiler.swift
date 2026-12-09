@@ -352,7 +352,8 @@ struct SeccionCochesAlquiler: View {
                 Label("Añadir coche de alquiler", systemImage: "car.fill")
             }
             // Sitios que merecen una parada en la carretera (ParadasCamino.swift).
-            if !almacen.cochesDe(escapada.id).isEmpty {
+            // (En una empresa no: no tiene sentido.)
+            if !almacen.esEmpresa && !almacen.cochesDe(escapada.id).isEmpty {
                 Button {
                     hoja = .paradas
                 } label: {
