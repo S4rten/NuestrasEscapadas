@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "nota": "Casos que tienen que dar EXACTAMENTE lo mismo en el iPhone (Tests/PruebasContrato.swift) y en la web (pruebas/contrato.test.mjs). Es el mismo archivo en los dos repositorios: si cambiáis algo aquí, copiadlo también en el otro.",
+
+  "retoDelDia": [
+    { "escapadaId": "escapada-prueba", "dia": 1, "texto": "🎲 Día 1: Foto con el transporte típico del lugar" },
+    { "escapadaId": "escapada-prueba", "dia": 2, "texto": "🎲 Día 2: Foto de un músico o artista callejero" },
+    { "escapadaId": "escapada-prueba", "dia": 3, "texto": "🎲 Día 3: Selfie de buenos días antes de desayunar" },
+    { "escapadaId": "Kq3vX9pL2mN8", "dia": 1, "texto": "🎲 Día 1: Selfie con el plato más raro que encontréis" },
+    { "escapadaId": "Kq3vX9pL2mN8", "dia": 2, "texto": "🎲 Día 2: Foto del mercado o tienda más curiosa" },
+    { "escapadaId": "Kq3vX9pL2mN8", "dia": 3, "texto": "🎲 Día 3: Foto del mejor postre del día" },
+    { "escapadaId": "Mérida 2026", "dia": 1, "texto": "🎲 Día 1: Foto de las vistas desde vuestro alojamiento" },
+    { "escapadaId": "Mérida 2026", "dia": 2, "texto": "🎲 Día 2: Selfie con un monumento al fondo y cara de sorpresa" },
+    { "escapadaId": "Mérida 2026", "dia": 3, "texto": "🎲 Día 3: Selfie de buenos días antes de desayunar" }
+  ],
+
+  "hashFotoPlan": [
+    { "texto": "abc", "hash": 96354 },
+    { "texto": "Kq3vX9pL2mN8", "hash": 1010551051 },
+    { "texto": "plan-teatro-2026", "hash": 1795494666 },
+    { "texto": "", "hash": 0 }
+  ],
+
+  "fotoDePlan": [
+    { "id": "Kq3vX9pL2mN8", "emoji": "🎭", "archivo": "Театр оперы и балета. Зал.jpg" },
+    { "id": "Kq3vX9pL2mN8", "emoji": "🍽️", "archivo": "Restaurant room of Amantaka luxury Resort & Hotel in Luang Prabang Laos.jpg" },
+    { "id": "Kq3vX9pL2mN8", "emoji": "🤷", "archivo": "Piwna Street in Warsaw - christmas lights.jpg" }
+  ],
+
+  "codificarNombreFoto": [
+    { "nombre": "2 Manhattan cocktails, bird's eye view (1).jpg", "resultado": "2%20Manhattan%20cocktails%2C%20bird's%20eye%20view%20(1).jpg" }
+  ],
+
+  "urlFoto": [
+    { "nombre": "Pavé de veau aux morilles.jpg", "ancho": 500, "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Pav%C3%A9%20de%20veau%20aux%20morilles.jpg?width=500" }
+  ],
+
+  "paginaFoto": [
+    { "nombre": "Castro Theatre, San Francisco.jpg", "url": "https://commons.wikimedia.org/wiki/File:Castro_Theatre%2C_San_Francisco.jpg" }
+  ],
+
+  "normalizarCodigo": [
+    { "entrada": "k7qm x2pd 9trw", "resultado": "K7QM-X2PD-9TRW" },
+    { "entrada": "  K7QM-X2PD-9TRW\n", "resultado": "K7QM-X2PD-9TRW" },
+    { "entrada": "yo-abcd-efgh-jkmn-pqrs", "resultado": "YO-ABCD-EFGH-JKMN-PQRS" },
+    { "entrada": "Ñandú 2026!", "resultado": "AND-2026" },
+    { "entrada": "", "resultado": "" }
+  ],
+
+  "codigoValido": [
+    { "codigo": "K7QM-X2PD-9TRW", "valido": true },
+    { "codigo": "YO-ABCD-EFGH-JKMN-PQRS", "valido": true },
+    { "codigo": "K7QM-X2PD", "valido": false },
+    { "codigo": "", "valido": false }
+  ],
+
+  "capacidades": {
+    "pareja": {
+      "deseos": true, "hucha": true, "sello": true, "pasaporteYAnuario": true, "retosYRecuerdo": true,
+      "regalos": true, "revista": true, "sorpresas": true, "yAhoraQue": true, "opciones": true,
+      "ideas": true, "entradas": true, "paradas": true, "presupuesto": true, "gastosPorDia": true,
+      "planesDeUnDia": true, "agendaReuniones": false, "visados": false
+    },
+    "grupo": {
+      "deseos": true, "hucha": true, "sello": true, "pasaporteYAnuario": true, "retosYRecuerdo": true,
+      "regalos": true, "revista": true, "sorpresas": true, "yAhoraQue": true, "opciones": true,
+      "ideas": true, "entradas": true, "paradas": true, "presupuesto": true, "gastosPorDia": true,
+      "planesDeUnDia": true, "agendaReuniones": false, "visados": false
+    },
+    "empresa": {
+      "deseos": false, "hucha": false, "sello": false, "pasaporteYAnuario": false, "retosYRecuerdo": false,
+      "regalos": false, "revista": false, "sorpresas": false, "yAhoraQue": false, "opciones": false,
+      "ideas": false, "entradas": false, "paradas": false, "presupuesto": false, "gastosPorDia": false,
+      "planesDeUnDia": false, "agendaReuniones": true, "visados": true
+    }
+  },
+
+  "camposCambiados": [
+    { "caso": "Un texto cambiado", "antes": { "id": "x", "nombre": "Roma", "dias": 3 }, "despues": { "id": "x", "nombre": "Lisboa", "dias": 3 }, "poner": { "nombre": "Lisboa" }, "quitar": [] },
+    { "caso": "Un campo que ya no está se borra", "antes": { "id": "x", "nota": "hola", "dias": 3 }, "despues": { "id": "x", "dias": 3 }, "poner": {}, "quitar": ["nota"] },
+    { "caso": "Un campo nuevo", "antes": { "id": "x" }, "despues": { "id": "x", "etiquetas": ["a", "b"] }, "poner": { "etiquetas": ["a", "b"] }, "quitar": [] },
+    { "caso": "Un mapa que cambia se manda entero", "antes": { "votos": { "ana": 1 } }, "despues": { "votos": { "ana": 1, "eric": -1 } }, "poner": { "votos": { "ana": 1, "eric": -1 } }, "quitar": [] },
+    { "caso": "El orden de una lista cuenta", "antes": { "orden": [1, 2] }, "despues": { "orden": [2, 1] }, "poner": { "orden": [2, 1] }, "quitar": [] },
+    { "caso": "Un sí/no cambiado", "antes": { "completado": false }, "despues": { "completado": true }, "poner": { "completado": true }, "quitar": [] },
+    { "caso": "Sin cambios no se manda nada", "antes": { "id": "x", "completado": false, "importe": 12.5 }, "despues": { "id": "x", "completado": false, "importe": 12.5 }, "poner": {}, "quitar": [] },
+    { "caso": "Varios quitados, en orden alfabético", "antes": { "b": 1, "a": 2, "c": 3 }, "despues": { "c": 3 }, "poner": {}, "quitar": ["a", "b"] }
+  ],
+
+  "mismaHoraDeReloj": [
+    { "caso": "Madrid → Tokio (invierno)", "instante": "2026-12-20T09:00:00Z", "de": "Europe/Madrid", "a": "Asia/Tokyo", "resultado": "2026-12-20T01:00:00Z" },
+    { "caso": "Madrid → Nueva York", "instante": "2026-12-20T09:00:00Z", "de": "Europe/Madrid", "a": "America/New_York", "resultado": "2026-12-20T15:00:00Z" },
+    { "caso": "Tokio → Madrid (lo que enseña el selector)", "instante": "2026-12-20T01:00:00Z", "de": "Asia/Tokyo", "a": "Europe/Madrid", "resultado": "2026-12-20T09:00:00Z" },
+    { "caso": "Madrid → Londres (verano)", "instante": "2026-07-15T08:30:00Z", "de": "Europe/Madrid", "a": "Europe/London", "resultado": "2026-07-15T09:30:00Z" },
+    { "caso": "Madrid → Los Ángeles, pasada la medianoche", "instante": "2026-12-20T23:30:00Z", "de": "Europe/Madrid", "a": "America/Los_Angeles", "resultado": "2026-12-21T08:30:00Z" },
+    { "caso": "Madrid → India (media hora)", "instante": "2026-12-20T09:00:00Z", "de": "Europe/Madrid", "a": "Asia/Kolkata", "resultado": "2026-12-20T04:30:00Z" },
+    { "caso": "Misma zona: no cambia", "instante": "2026-07-15T08:30:00Z", "de": "Europe/Madrid", "a": "Europe/Madrid", "resultado": "2026-07-15T08:30:00Z" }
+  ]
+}
