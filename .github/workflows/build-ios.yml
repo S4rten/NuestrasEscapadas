@@ -3,6 +3,14 @@ name: Compilar App iOS (.ipa)
 on:
   push:
     branches: [ main ]
+    # Solo si cambia algo que va dentro de la app o de las pruebas: subir firestore.rules,
+    # notas u otros archivos no gasta minutos de Mac. (A mano: Actions › Run workflow.)
+    paths:
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'project.yml'
+      - 'GoogleService-Info.plist'
+      - '.github/workflows/build-ios.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +22,9 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-15-intel
+    # Mac con Apple Silicon y Xcode 26 (los Intel van más lentos y GitHub los está retirando).
+    # La app se ve igual que antes gracias a UIDesignRequiresCompatibility (project.yml).
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
@@ -42,6 +52,8 @@ jobs:
           xcodebuild -version
           xcodegen --version
           echo "XCODE_VER=$(xcodebuild -version | head -1 | tr ' ' '-')" >> "$GITHUB_ENV"
+          MAYOR=$(xcodebuild -version | head -1 | sed -E 's/^Xcode ([0-9]+).*/\1/')
+          if [ "$MAYOR" -lt 26 ]; then echo "::warning::Este Mac trae Xcode $MAYOR (se esperaba el 26 o más nuevo)"; fi
 
       # Firebase y Google Maps tardan mucho en compilarse. Se guarda lo compilado y se
       # reutiliza mientras no cambien los paquetes (project.yml) ni la versión de Xcode:
@@ -53,7 +65,7 @@ jobs:
             build/SourcePackages
             build/Build/Intermediates.noindex
             build/ModuleCache.noindex
-          key: ipa-${{ runner.os }}-${{ env.XCODE_VER }}-${{ hashFiles('project.yml') }}
+          key: ipa-${{ runner.os }}-${{ runner.arch }}-${{ env.XCODE_VER }}-${{ hashFiles('project.yml') }}
 
       - name: Compilar sin firma de desarrollador (descarga Firebase la primera vez)
         run: |
@@ -78,6 +90,8 @@ jobs:
           echo "OK: permisos del Calendario incluidos"
           /usr/libexec/PlistBuddy -c "Print :CFBundleLocalizations" "$APP/Info.plist" | grep -q "es" || { echo "::error::La app no declara el español (CFBundleLocalizations): saldria en ingles"; exit 1; }
           echo "OK: la app esta en espanol"
+          /usr/libexec/PlistBuddy -c "Print :UIDesignRequiresCompatibility" "$APP/Info.plist" | grep -q "true" || { echo "::error::Falta UIDesignRequiresCompatibility: con Xcode 26 la app cambiaria de aspecto (Liquid Glass)"; exit 1; }
+          echo "OK: la app mantiene su aspecto de siempre"
 
       - name: Empaquetar archivo .ipa instalable
         run: |
@@ -116,7 +130,7 @@ jobs:
   # Pruebas automáticas (carpeta Tests/) en el simulador de iPhone. Van a la vez que el
   # .ipa; si una falla, sale la cruz roja y NO se publica el .ipa para descargar.
   pruebas:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 80
 
     steps:
@@ -146,7 +160,7 @@ jobs:
             build-pruebas/SourcePackages
             build-pruebas/Build/Intermediates.noindex
             build-pruebas/ModuleCache.noindex
-          key: pruebas-${{ runner.os }}-${{ env.XCODE_VER }}-${{ hashFiles('project.yml') }}
+          key: pruebas-${{ runner.os }}-${{ runner.arch }}-${{ env.XCODE_VER }}-${{ hashFiles('project.yml') }}
 
       - name: Elegir un iPhone del simulador
         run: |
