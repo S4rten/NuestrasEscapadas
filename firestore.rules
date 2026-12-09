@@ -10,6 +10,18 @@ service cloud.firestore {
     // Para registrarse hay que conocer el código (12+ caracteres) y que el
     // espacio NO esté cerrado (se cierra desde Ajustes › Seguridad).
     // No se puede LISTAR "parejas", así que nadie puede descubrir códigos ajenos.
+    //
+    // Espacios de EMPRESA (tipo 'empresa', Empresa.swift): el campo `gestores`
+    // lleva los UIDs de los gestores de viajes. Solo ellos cambian los datos del
+    // espacio, quién entra, quién viaja, borran viajes y cambian el visado de
+    // cualquiera. Cada viajero solo cambia el estado de SU visado.
+    // En pareja y grupo de amigos todo sigue igual que antes.
+    //
+    // ADMIN (AdminEspacio.swift): el campo `admin` lleva el UID del iPhone que
+    // creó el espacio. Solo él lo pasa a otro iPhone de dentro; si no hay admin
+    // (espacios de antes) o su iPhone ya no está, lo puede reclamar uno de dentro.
+    // Solo el admin marca el espacio como `borrado` y lo vacía. Un espacio borrado
+    // se queda solo con esa marca: nadie puede volver a entrar con su código.
     // ------------------------------------------------------------------------
 
     function rutaEspacio(codigo) {
@@ -23,12 +35,124 @@ service cloud.firestore {
 
     function abierto(codigo) {
       return !exists(rutaEspacio(codigo))
-        || get(rutaEspacio(codigo)).data.get('cerrado', false) != true;
+        || (get(rutaEspacio(codigo)).data.get('cerrado', false) != true
+            && get(rutaEspacio(codigo)).data.get('borrado', false) != true);
+    }
+
+    function borrado(codigo) {
+      return exists(rutaEspacio(codigo))
+        && get(rutaEspacio(codigo)).data.get('borrado', false) == true;
+    }
+
+    function esAdmin(codigo) {
+      return request.auth != null
+        && exists(rutaEspacio(codigo))
+        && get(rutaEspacio(codigo)).data.get('admin', '') == request.auth.uid;
+    }
+
+    function rutaAcceso(codigo, uid) {
+      return /databases/$(database)/documents/parejas/$(codigo)/accesos/$(uid);
+    }
+
+    // ¿Se puede hacer este cambio del campo `admin`? Sin cambiarlo, sí. Si no, el nuevo
+    // admin tiene que ser un iPhone de dentro y: o lo pasa el admin, o no había admin
+    // (o su iPhone ya no está) y lo reclama este iPhone (en una empresa, siendo gestor).
+    function adminBien(codigo) {
+      let antes = resource.data.get('admin', '');
+      let despues = request.resource.data.get('admin', '');
+      return antes == despues
+        || (despues is string && despues != ''
+            && exists(rutaAcceso(codigo, despues))
+            && (antes == request.auth.uid
+                || (despues == request.auth.uid
+                    && (antes == '' || !exists(rutaAcceso(codigo, antes)))
+                    && (request.resource.data.get('tipo', 'pareja') != 'empresa'
+                        || request.resource.data.get('gestores', []).hasAny([request.auth.uid])))));
+    }
+
+    function esEmpresa(codigo) {
+      return exists(rutaEspacio(codigo))
+        && get(rutaEspacio(codigo)).data.get('tipo', 'pareja') == 'empresa';
+    }
+
+    function esGestor(codigo) {
+      return request.auth != null
+        && exists(rutaEspacio(codigo))
+        && get(rutaEspacio(codigo)).data.get('gestores', []).hasAny([request.auth.uid]);
+    }
+
+    // Fuera de una empresa todos mandan igual; dentro, solo los gestores (y el admin).
+    function mandaEnEmpresa(codigo) {
+      return !esEmpresa(codigo) || esGestor(codigo) || esAdmin(codigo);
+    }
+
+    // Quién es este iPhone en el espacio (el ID de persona de su acceso).
+    function miIdEn(codigo) {
+      return get(/databases/$(database)/documents/parejas/$(codigo)/accesos/$(request.auth.uid)).data.get('miId', '');
+    }
+
+    function cambia(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(campos);
+    }
+
+    // Tu lista personal de espacios y dispositivos (SincroEspacios.swift): solo la puede
+    // leer o cambiar quien conoce el código personal (largo, «YO-…»). No se puede listar
+    // ni borrar.
+    match /personas/{codigo} {
+      allow get: if request.auth != null && codigo.size() >= 20;
+      allow create, update: if request.auth != null
+        && codigo.size() >= 20
+        && request.resource.data.keys().hasOnly(['espacios', 'dispositivos'])
+        && request.resource.data.get('espacios', {}) is map
+        && request.resource.data.get('dispositivos', {}) is map;
     }
 
     match /parejas/{codigo} {
-      // Documento del propio espacio (guarda el candado "cerrado").
-      allow get, create, update: if dentro(codigo);
+      // Documento del propio espacio (candado, tipo, título, emoji, gestores, admin…).
+      // Uno borrado solo tiene la marca `borrado`: lo puede leer cualquiera, para
+      // saber que ya no existe (sin ningún dato más).
+      allow get: if dentro(codigo)
+        || (request.auth != null && resource != null && resource.data.get('borrado', false) == true);
+
+      // Quien crea una empresa es su primer gestor (y el único al crearla).
+      // Quien crea el espacio puede ser su admin (solo él mismo).
+      allow create: if dentro(codigo)
+        && request.resource.data.get('admin', request.auth.uid) == request.auth.uid
+        && request.resource.data.get('borrado', false) != true
+        && (request.resource.data.get('tipo', 'pareja') != 'empresa'
+            || request.resource.data.get('gestores', []) == [request.auth.uid]);
+
+      allow update: if dentro(codigo) && (
+        (resource.data.get('borrado', false) != true
+          && request.resource.data.get('borrado', false) != true
+          && adminBien(codigo)
+          && (
+            // Empresa: los gestores (y el admin) cambian lo que quieran (sin dejarla sin
+            // gestores ni dejar de ser empresa); los demás, todo menos lo que manda.
+            (resource.data.get('tipo', 'pareja') == 'empresa'
+              && request.resource.data.get('tipo', '') == 'empresa'
+              && request.resource.data.get('gestores', []).size() > 0
+              && (resource.data.get('gestores', []).hasAny([request.auth.uid])
+                  || resource.data.get('admin', '') == request.auth.uid
+                  || !cambia(['tipo', 'gestores', 'cerrado', 'cierreAutomatico', 'titulo', 'emoji',
+                              'dietaDiaria', 'hotelNoche'])))
+            ||
+            // Pareja o grupo: como siempre, pero sin gestores y sin pasar a empresa…
+            (resource.data.get('tipo', 'pareja') != 'empresa'
+              && request.resource.data.get('tipo', 'pareja') != 'empresa'
+              && !cambia(['gestores']))
+            ||
+            // …salvo un espacio recién creado que aún no tenía tipo: quien lo sube es su gestor.
+            (!('tipo' in resource.data)
+              && request.resource.data.get('tipo', '') == 'empresa'
+              && request.resource.data.get('gestores', []) == [request.auth.uid])
+          ))
+        ||
+        // Borrar el espacio entero: solo el admin lo marca como borrado y lo deja vacío.
+        (resource.data.get('admin', '') == request.auth.uid
+          && request.resource.data.get('borrado', false) == true
+          && request.resource.data.get('admin', '') in [request.auth.uid, ''])
+      );
 
       // Registro de cada iPhone.
       match /accesos/{uid} {
@@ -38,28 +162,100 @@ service cloud.firestore {
           && codigo.size() >= 12
           && abierto(codigo);
         // Un iPhone de dentro deja entrar a otro que lo ha pedido (PedirEntrada.swift).
+        // En una empresa, solo un gestor.
         allow create: if dentro(codigo)
+          && mandaEnEmpresa(codigo)
           && exists(/databases/$(database)/documents/parejas/$(codigo)/solicitudes/$(uid));
-        allow list, update, delete: if dentro(codigo);
+        // Otro dispositivo TUYO (la web, otro iPhone; SincroEspacios.swift): uno de dentro
+        // le da acceso como la misma persona (su mismo miId), aunque esté cerrado.
+        // En una empresa, solo un gestor (o el admin): los demás piden permiso como siempre.
+        allow create: if dentro(codigo)
+          && !borrado(codigo)
+          && mandaEnEmpresa(codigo)
+          && request.resource.data.get('id', '') == uid
+          && request.resource.data.get('miId', '') == miIdEn(codigo);
+        allow list: if dentro(codigo);
+        // El propio iPhone actualiza su nombre (en una empresa, sin cambiar quién es);
+        // los accesos de otros, solo quien manda.
+        allow update: if dentro(codigo) && (
+          mandaEnEmpresa(codigo)
+          || (request.auth.uid == uid && !cambia(['miId', 'id']))
+        );
+        // Al admin solo se quita él mismo.
+        allow delete: if dentro(codigo)
+          && (request.auth.uid == uid
+              || (mandaEnEmpresa(codigo) && get(rutaEspacio(codigo)).data.get('admin', '') != uid));
       }
 
       // Peticiones para entrar con el espacio cerrado (PedirEntrada.swift): cada iPhone
       // solo puede crear, ver o borrar la suya. Los de dentro las ven y las contestan
-      // (con la regla general de abajo).
+      // (con la regla general de abajo; en una empresa, solo los gestores).
       match /solicitudes/{uid} {
         allow get, delete: if request.auth != null && request.auth.uid == uid;
         allow create, update: if request.auth != null
           && request.auth.uid == uid
           && codigo.size() >= 12
+          && !borrado(codigo)
           && request.resource.data.keys().hasOnly(['id', 'miId', 'nombre', 'numero', 'creadaEn', 'estado'])
           && request.resource.data.get('estado', '') == 'pendiente'
           && request.resource.data.get('nombre', '') is string
           && request.resource.data.get('nombre', '').size() <= 60;
       }
 
-      // Todo lo demás: escapadas, gastos, fotos, billetes, deseos…
+      // Viajes. En una empresa, solo un gestor elige quién viaja y borra viajes.
+      match /escapadas/{escapadaId} {
+        allow read: if dentro(codigo);
+        allow create: if dentro(codigo)
+          && (mandaEnEmpresa(codigo) || request.resource.data.get('viajeros', []).size() == 0);
+        allow update: if dentro(codigo)
+          && (mandaEnEmpresa(codigo) || !cambia(['viajeros']));
+        allow delete: if dentro(codigo) && mandaEnEmpresa(codigo);
+      }
+
+      // Visados (solo empresa): SOLO el estado, nunca datos personales. El gestor
+      // cambia el de cualquiera; cada viajero, solo el suyo.
+      match /visados/{visadoId} {
+        allow read: if dentro(codigo);
+        allow create, update: if dentro(codigo)
+          && esEmpresa(codigo)
+          && request.resource.data.keys().hasOnly(['id', 'escapadaId', 'personaId', 'estado', 'actualizadoEn', 'actualizadoPorId'])
+          && request.resource.data.estado is string
+          && request.resource.data.estado.size() <= 30
+          && visadoId == request.resource.data.escapadaId + '_' + request.resource.data.personaId
+          && (esGestor(codigo)
+              || (request.resource.data.personaId == miIdEn(codigo)
+                  && (resource == null || resource.data.personaId == miIdEn(codigo))));
+        // Se borran con su viaje (y los viajes, en una empresa, solo los borra un gestor).
+        allow delete: if dentro(codigo) && mandaEnEmpresa(codigo);
+      }
+
+      // Gastos. En una empresa, solo un gestor aprueba o rechaza (`aprobacion`); si un
+      // viajero cambia el dinero de un gasto, vuelve a quedar pendiente ('').
+      // Un gasto aprobado solo lo borra un gestor (GastosEmpresa.swift).
+      match /gastos/{gastoId} {
+        allow read: if dentro(codigo);
+        allow create: if dentro(codigo)
+          && (mandaEnEmpresa(codigo) || request.resource.data.get('aprobacion', '') == '');
+        allow update: if dentro(codigo)
+          && (mandaEnEmpresa(codigo)
+              || request.resource.data.get('aprobacion', '') == ''
+              || !cambia(['aprobacion', 'importe', 'pagadoPorId', 'pagoEmpresa', 'unidades']));
+        allow delete: if dentro(codigo)
+          && (mandaEnEmpresa(codigo) || resource.data.get('aprobacion', '') != 'aprobado');
+      }
+
+      // Anticipos, reembolsos y devoluciones (empresa): los ven todos, los apuntan los gestores.
+      match /anticipos/{anticipoId} {
+        allow read: if dentro(codigo);
+        allow write: if dentro(codigo) && mandaEnEmpresa(codigo);
+      }
+
+      // Todo lo demás: fotos, billetes, deseos… (y contestar peticiones de entrada).
       match /{coleccion}/{documento} {
-        allow read, write: if coleccion != 'accesos' && dentro(codigo);
+        allow read: if !(coleccion in ['accesos', 'escapadas', 'visados', 'gastos', 'anticipos']) && dentro(codigo);
+        allow write: if !(coleccion in ['accesos', 'escapadas', 'visados', 'gastos', 'anticipos'])
+          && dentro(codigo)
+          && (coleccion != 'solicitudes' || mandaEnEmpresa(codigo));
       }
     }
   }
