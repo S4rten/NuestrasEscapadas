@@ -85,6 +85,27 @@ jobs:
           cp -R "build/Build/Products/Release-iphoneos/NuestrasEscapadas.app" Payload/
           zip -qry NuestrasEscapadas.ipa Payload
 
+      # Aún sin probar: solo se publica para descargar si pasan las pruebas (trabajo «publicar»).
+      - name: Guardar el .ipa sin probar
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa-sin-probar
+          path: NuestrasEscapadas.ipa
+          retention-days: 1
+
+  # El .ipa para instalar SOLO sale si compila y pasan todas las pruebas. Las pruebas van a
+  # la vez que el .ipa (no tarda más); este trabajo espera a los dos y lo publica.
+  publicar:
+    needs: [build-ipa, pruebas]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Recoger el .ipa ya probado
+        uses: actions/download-artifact@v4
+        with:
+          name: ipa-sin-probar
+
       - name: Subir .ipa listo para descargar
         uses: actions/upload-artifact@v4
         with:
@@ -93,7 +114,7 @@ jobs:
           retention-days: 14
 
   # Pruebas automáticas (carpeta Tests/) en el simulador de iPhone. Van a la vez que el
-  # .ipa y por separado: si una falla, el .ipa se genera igual, pero sale la cruz roja.
+  # .ipa; si una falla, sale la cruz roja y NO se publica el .ipa para descargar.
   pruebas:
     runs-on: macos-15-intel
     timeout-minutes: 80
