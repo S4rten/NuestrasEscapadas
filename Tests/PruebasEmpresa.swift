@@ -279,4 +279,30 @@ final class PruebasEmpresa: XCTestCase {
         XCTAssertFalse(CuentasVisados.tocaAvisarEnFicha(diasHastaInicio: 31, pendientes: 1))
         XCTAssertFalse(CuentasVisados.tocaAvisarEnFicha(diasHastaInicio: 10, pendientes: 0))
     }
+
+    // MARK: Reuniones con hora de fin
+
+    func testTramoDeHorasDeUnaReunion() {
+        var a = Actividad()
+        XCTAssertNil(a.tramoHoras)                                   // sin hora
+        a.hora = fecha("2027-03-10 09:00")
+        let inicio = a.hora!.formatted(date: .omitted, time: .shortened)
+        XCTAssertEqual(a.tramoHoras, inicio)                         // sin hora de fin
+        a.horaFin = fecha("2027-03-10 10:30")
+        let fin = a.horaFin!.formatted(date: .omitted, time: .shortened)
+        XCTAssertEqual(a.tramoHoras, "\(inicio)–\(fin)")
+        a.horaFin = fecha("2027-03-10 08:00")                        // fin antes que el inicio: no cuenta
+        XCTAssertEqual(a.tramoHoras, inicio)
+        a.todoElDia = true
+        XCTAssertNil(a.tramoHoras)
+    }
+
+    func testLaHoraDeFinSeLeeYSiNoEstaEsNil() throws {
+        let sin = try JSONDecoder().decode(Actividad.self, from: Data(#"{"id":"x","nombreSitio":"Junta"}"#.utf8))
+        XCTAssertNil(sin.horaFin)
+        var con = Actividad()
+        con.horaFin = Date(timeIntervalSince1970: 1_800_000_000)
+        let leida = try JSONDecoder().decode(Actividad.self, from: JSONEncoder().encode(con))
+        XCTAssertEqual(leida.horaFin, con.horaFin)
+    }
 }
