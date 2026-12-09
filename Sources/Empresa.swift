@@ -363,7 +363,7 @@ struct TarjetaVisados: View {
 
     var body: some View {
         let pendientes = almacen.visadosSinResolver(escapada, soloMio: !almacen.soyGestor)
-        if almacen.esEmpresa && !escapada.yaVivida
+        if almacen.capacidades.visados && !escapada.yaVivida
             && CuentasVisados.tocaAvisarEnFicha(diasHastaInicio: escapada.diasHastaInicio, pendientes: pendientes) {
             Section {
                 Button(action: abrir) {

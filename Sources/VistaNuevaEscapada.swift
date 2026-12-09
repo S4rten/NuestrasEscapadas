@@ -213,7 +213,7 @@ struct NuevaEscapadaView: View {
                 }
 
                 // En una empresa no hay presupuesto (manda la política de gastos).
-                if !almacen.esEmpresa {
+                if almacen.capacidades.presupuesto {
                 Section {
                     if puedeEditarPresupuesto {
                         HStack {
@@ -255,7 +255,7 @@ struct NuevaEscapadaView: View {
                     SeccionViajeros(seleccion: $viajeros, editable: almacen.soyGestor)
                 }
 
-                if puedeEditarSorpresa && !almacen.esEmpresa {
+                if puedeEditarSorpresa && almacen.capacidades.sorpresas {
                     Section {
                         Toggle("🎁 Plan sorpresa para mi pareja", isOn: $esSorpresa)
                         if esSorpresa {

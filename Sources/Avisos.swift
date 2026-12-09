@@ -250,7 +250,7 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
             // Empresa: visados sin resolver, 30, 14 y 7 días antes (Empresa.swift). Al gestor,
             // los de todo el equipo; a cada viajero, el suyo.
-            if almacen.esEmpresa {
+            if almacen.capacidades.visados {
                 let soloMio = !almacen.soyGestor
                 let pendientes = almacen.visadosSinResolver(e, soloMio: soloMio)
                 for v in CuentasVisados.avisos(escapadaId: e.id, nombre: nombre, inicio: e.fechaInicio,
@@ -329,7 +329,7 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
 
             // Regalos y encargos (Regalos.swift): el penúltimo día a las 18:00 (o el único día
             // a las 10:00), si queda alguno sin comprar.
-            if activo(ClaveAviso.regalos) && !almacen.esEmpresa {
+            if activo(ClaveAviso.regalos) && almacen.capacidades.regalos {
                 let faltan = almacen.regalosDe(e.id).filter { !$0.comprado }
                 if !faltan.isEmpty {
                     let cuando = e.totalDias >= 2
@@ -384,7 +384,7 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         }
 
         // El anuario: el 31 de diciembre a las 19:00, si ese año ha habido alguna escapada.
-        if activo(ClaveAviso.anuario) && !almacen.esEmpresa {      // sin anuario en una empresa
+        if activo(ClaveAviso.anuario) && almacen.capacidades.pasaporteYAnuario {   // Capacidades.swift
             let visibles = almacen.escapadas.filter { !$0.sorpresaOculta(para: miId) }
             if let x = Self.avisoAnuario(escapadas: visibles) {
                 avisos.append(Aviso(id: x.id, fecha: x.fecha, titulo: x.titulo, cuerpo: x.cuerpo, abrir: x.abrir))

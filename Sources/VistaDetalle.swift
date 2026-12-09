@@ -187,8 +187,8 @@ struct DetalleEscapadaView: View {
                     SeccionFichaPais(escapada: e)
                     SeccionGuiaDestino(escapada: e)
                     // En una empresa, la checklist va sin «Notas rápidas e ideas».
-                    ListaSecciones(escapada: e, mostrarIdeas: !almacen.esEmpresa, hoja: $hoja)
-                    if !almacen.esEmpresa {
+                    ListaSecciones(escapada: e, mostrarIdeas: almacen.capacidades.ideas, hoja: $hoja)
+                    if almacen.capacidades.regalos {
                         SeccionRegalos(escapada: e, hoja: $hoja)
                     }
                 case .gastos:
@@ -240,7 +240,7 @@ struct DetalleEscapadaView: View {
                                   systemImage: almacen.esEmpresa ? "doc.richtext" : "paperplane")
                         }
                         // Portada de revista con el resumen del viaje (RevistaViaje.swift).
-                        if !almacen.esEmpresa {
+                        if almacen.capacidades.revista {
                             Button {
                                 hoja = .revista
                             } label: {
@@ -338,12 +338,13 @@ struct DetalleEscapadaView: View {
             BotonHerramienta(titulo: "Revisar", icono: "checkmark.seal") {
                 hoja = .revision
             }
-            if almacen.esEmpresa {
+            if almacen.capacidades.visados {
                 // Estado del visado de cada viajero (Empresa.swift).
                 BotonHerramienta(titulo: "Visados", icono: "person.text.rectangle") {
                     hoja = .visados
                 }
-            } else {
+            }
+            if almacen.capacidades.yAhoraQue {
                 // Sitios cerca que no tenéis ni en la lista ni en el plan (YAhoraQue.swift)
                 BotonHerramienta(titulo: "¿Y ahora qué?", icono: "sparkle.magnifyingglass") {
                     hoja = .yAhoraQue
@@ -355,7 +356,7 @@ struct DetalleEscapadaView: View {
             }
             // Si vais en coche: sitios que merecen una parada (ParadasCamino.swift).
             // (En una empresa no: no tiene sentido.)
-            if !almacen.esEmpresa && almacen.vaisEnCoche(e) {
+            if almacen.capacidades.paradas && almacen.vaisEnCoche(e) {
                 BotonHerramienta(titulo: "Paradas", icono: "signpost.right") {
                     hoja = .paradas
                 }
@@ -367,7 +368,9 @@ struct DetalleEscapadaView: View {
     /// Opciones, Retos ni Recuerdo (Empresa.swift).
     private func pestanasDe(_ e: Escapada) -> [PestanaDetalle] {
         PestanaDetalle.allCases.filter { p in
-            if almacen.esEmpresa && (p == .opciones || p == .retos || p == .recuerdo) { return false }
+            let c = almacen.capacidades                         // Capacidades.swift
+            if p == .opciones && !c.opciones { return false }
+            if (p == .retos || p == .recuerdo) && !c.retosYRecuerdo { return false }
             return p != .recuerdo || e.yaVivida
         }
     }

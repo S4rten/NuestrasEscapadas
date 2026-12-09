@@ -183,6 +183,9 @@ struct AjustesView: View {
 
                 SeccionSeguridad()
 
+                // Tus espacios en la web y en tus otros iPhones (SincroEspacios.swift).
+                SeccionDispositivos()
+
                 SeccionAjustesAvisos()
 
                 SeccionCopiaSeguridad()

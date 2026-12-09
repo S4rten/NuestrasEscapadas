@@ -48,6 +48,8 @@ struct RaizView: View {
     @EnvironmentObject var divisas: ServicioDivisas
     /// Enlaces que llegan desde el atajo «Guardar en Escapadas» (CompartirAtajo.swift).
     @ObservedObject private var enlaces = EnlaceCompartido.compartido
+    /// Tus espacios en la web y en tus otros iPhones (SincroEspacios.swift).
+    @ObservedObject private var sincro = SincroEspacios.compartido
     /// Para abrir el anuario al tocar su aviso del 31 de diciembre.
     @ObservedObject private var avisos = Avisos.compartido
     /// Al volver a la app se mira si ya es otro día.
@@ -180,6 +182,19 @@ struct RaizView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             almacen.comprobarDia()
+        }
+        // Tus espacios en todos tus dispositivos (SincroEspacios.swift): se escucha tu lista
+        // personal y lo que añades o quitas aquí se apunta en ella.
+        .task {
+            if firebaseListo { sincro.arrancar(sesion: sesion) }
+        }
+        .onChange(of: sesion.espacios.map(\.codigo)) { _, _ in
+            sincro.cambiosEnEsteDispositivo()
+        }
+        // Con el espacio ya leído de la nube, tus otros dispositivos reciben acceso (como tú).
+        .task(id: "\(sesion.codigo)|\(almacen.nubeConfirmada)|\(almacen.accesos.count)|\(sincro.otrosDispositivos.map(\.id).joined(separator: ","))") {
+            guard firebaseListo, !sincro.otrosDispositivos.isEmpty else { return }
+            almacen.darAccesoA(sincro.otrosDispositivos)
         }
     }
 

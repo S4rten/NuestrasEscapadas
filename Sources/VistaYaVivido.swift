@@ -74,7 +74,7 @@ struct YaVividoView: View {
             } else {
                 Section {
                     // Sellos y anuario: no en una empresa (Empresa.swift).
-                    if !almacen.esEmpresa {
+                    if almacen.capacidades.pasaporteYAnuario {
                         NavigationLink {
                             PasaporteSellosView()
                         } label: {

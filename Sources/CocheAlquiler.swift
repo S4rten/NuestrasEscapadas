@@ -353,7 +353,7 @@ struct SeccionCochesAlquiler: View {
             }
             // Sitios que merecen una parada en la carretera (ParadasCamino.swift).
             // (En una empresa no: no tiene sentido.)
-            if !almacen.esEmpresa && !almacen.cochesDe(escapada.id).isEmpty {
+            if almacen.capacidades.paradas && !almacen.cochesDe(escapada.id).isEmpty {
                 Button {
                     hoja = .paradas
                 } label: {

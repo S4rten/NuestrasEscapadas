@@ -219,7 +219,7 @@ struct AvisoSelloConseguido: ViewModifier {
     /// Cambia cuando hay datos nuevos o un viaje pasa a «ya vivido».
     private var revision: String {
         // En una empresa no hay sellos (Empresa.swift).
-        guard almacen.escapadasCargadas, !almacen.esEmpresa else { return "" }
+        guard almacen.escapadasCargadas, almacen.capacidades.sello else { return "" }
         return almacen.escapadas.filter(\.yaVivida).map(\.id).sorted().joined(separator: ",")
     }
 
@@ -243,7 +243,7 @@ struct AvisoSelloConseguido: ViewModifier {
     }
 
     private func revisar() {
-        guard almacen.escapadasCargadas, !almacen.esEmpresa, mostrando == nil else { return }
+        guard almacen.escapadasCargadas, almacen.capacidades.sello, mostrando == nil else { return }
         var vistos: Set<String>
         if let guardados = RegistroSellos.leer() {
             vistos = guardados

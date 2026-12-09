@@ -228,6 +228,32 @@ final class Sesion: ObservableObject {
         }
     }
 
+    // MARK: Espacios que llegan de tus otros dispositivos (SincroEspacios.swift)
+
+    /// Añade un espacio que has añadido en otro dispositivo, como la misma persona (su miId).
+    /// No cambia el espacio abierto (salvo que no hubiera ninguno).
+    func anadirDeOtroDispositivo(_ e: EspacioGuardado) {
+        guard Sesion.codigoValido(e.codigo), !espacios.contains(where: { $0.codigo == e.codigo }) else { return }
+        var nuevo = e
+        nuevo.datosPorSubir = false
+        if nuevo.miId.isEmpty { nuevo.miId = idBase }
+        if nuevo.miNombre.recortado.isEmpty { nuevo.miNombre = miNombre }
+        espacios.append(nuevo)
+        guardarLista()
+        if codigo.isEmpty { cambiar(a: nuevo.codigo) }
+    }
+
+    /// Quita un espacio del que has salido en otro dispositivo (si es el abierto, como «Salir»).
+    func quitarDeOtroDispositivo(_ c: String) {
+        guard espacios.contains(where: { $0.codigo == c }) else { return }
+        if c == codigo {
+            salir()
+        } else {
+            espacios.removeAll { $0.codigo == c }
+            guardarLista()
+        }
+    }
+
     private func guardarLista() {
         if let datos = try? JSONEncoder().encode(espacios) {
             UserDefaults.standard.set(datos, forKey: Clave.espacios)

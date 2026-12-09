@@ -55,7 +55,7 @@ struct InicioView: View {
                         ToolbarItem(placement: .topBarTrailing) {
                             // Escapada (varios días, con todo) o plan de un día (teatro, cine…).
                             // En una empresa no hay planes de un día: el + crea un viaje.
-                            if almacen.esEmpresa {
+                            if !almacen.capacidades.planesDeUnDia {
                                 Button {
                                     mostrandoNueva = true
                                 } label: {
@@ -105,7 +105,7 @@ struct InicioView: View {
             .tag(2)
 
             // En una empresa no hay lista de deseos (Empresa.swift).
-            if !almacen.esEmpresa {
+            if almacen.capacidades.deseos {
                 NavigationStack {
                     DeseosView()
                         .navigationTitle("Deseos")
@@ -226,7 +226,7 @@ struct ProximasView: View {
                 let restantes = proximas.filter { $0.id != enCurso?.id }
                 // En una empresa no hay planes de un día.
                 let linea = ElementoProximo.ordenar(escapadas: restantes,
-                                                    planes: almacen.esEmpresa ? [] : almacen.planesProximos)
+                                                    planes: almacen.capacidades.planesDeUnDia ? almacen.planesProximos : [])
                 let siguientes = Array(linea.dropFirst())
 
                 TarjetaFechaEspecial { fecha in
@@ -283,7 +283,7 @@ struct ProximasView: View {
                 }
 
                 // Planes de un día ya pasados: plegados al final.
-                let pasados = almacen.esEmpresa ? [] : almacen.planesPasados
+                let pasados = almacen.capacidades.planesDeUnDia ? almacen.planesPasados : []
                 if !pasados.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Button {
@@ -313,11 +313,8 @@ struct ProximasView: View {
                 // Hucha común para el próximo viaje. En una empresa, el panel de visados
                 // para los gestores (Empresa.swift).
                 if almacen.escapadasCargadas {
-                    if almacen.esEmpresa {
-                        if almacen.soyGestor { TarjetaPanelVisados() }
-                    } else {
-                        TarjetaHucha()
-                    }
+                    if almacen.capacidades.visados && almacen.soyGestor { TarjetaPanelVisados() }
+                    if almacen.capacidades.hucha { TarjetaHucha() }
                 }
             }
             .padding()

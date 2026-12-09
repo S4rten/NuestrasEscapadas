@@ -70,8 +70,8 @@ final class Almacen {
     /// Anticipos, reembolsos y devoluciones de cada viajero (solo empresa, GastosEmpresa.swift).
     private(set) var anticipos: [Anticipo] = []
     /// Política de gastos de la empresa (campos `dietaDiaria` y `hotelNoche`; 0 = sin límite).
-    private(set) var dietaDiaria: Double = 0
-    private(set) var hotelNoche: Double = 0
+    var dietaDiaria: Double = 0                 // se cambia también desde AlmacenAdmin.swift
+    var hotelNoche: Double = 0
     /// Hoy (al principio del día). Cambia al pasar la medianoche o al volver a la app otro
     /// día (RaizView): así Próximas, el Plan y los avisos se ponen al día solos.
     private(set) var dia: Date = Date().inicioDelDia
@@ -117,13 +117,13 @@ final class Almacen {
     var soyGestor: Bool { !esEmpresa || gestores.contains(miUid) || soyAdmin }
     /// UID del iPhone admin del espacio (campo `admin`): quien lo creó, o a quien se lo pasó.
     /// Es el único que puede borrar el espacio entero (AdminEspacio.swift).
-    private(set) var admin = ""
+    var admin = ""                              // se cambia también desde AlmacenAdmin.swift
     /// Este iPhone es el admin del espacio.
     var soyAdmin: Bool { !miUid.isEmpty && admin == miUid }
     /// El admin ha borrado este espacio (lo ven los demás iPhones; AdminEspacio.swift).
     private(set) var espacioBorrado = false
     /// Este iPhone está borrando el espacio entero (así no se avisa a sí mismo).
-    @ObservationIgnored private var borrandoEspacio = false
+    @ObservationIgnored var borrandoEspacio = false
     /// El código del espacio conectado ahora ("" si ninguno).
     var codigoActual: String { codigo }
     /// Clave gratuita de AeroDataBox (RapidAPI) para traer horarios de vuelos.
@@ -135,12 +135,12 @@ final class Almacen {
     /// UID anónimo de Firebase de este iPhone.
     private(set) var miUid = ""
     /// Peticiones de iPhones que quieren entrar con el espacio cerrado (PedirEntrada.swift).
-    private(set) var solicitudes: [SolicitudEntrada] = []
+    var solicitudes: [SolicitudEntrada] = []      // se cambia desde AlmacenPedirEntrada.swift
     /// La petición de ESTE iPhone para entrar en un espacio cerrado (PedirEntrada.swift).
-    private(set) var peticion: EstadoPeticion = .ninguna
+    var peticion: EstadoPeticion = .ninguna
     /// true si la nube no ha dejado entrar a este iPhone (espacio cerrado a iPhones nuevos).
     private(set) var accesoDenegado = false
-    @ObservationIgnored private var escuchasPeticion: [ListenerRegistration] = []
+    @ObservationIgnored var escuchasPeticion: [ListenerRegistration] = []
     /// true mientras haya cambios guardados en este iPhone que aún no han llegado a la nube.
     /// (Se cambia siempre con `cambiarPendientes`, que también programa el aviso.)
     private(set) var cambiosPendientes = false
@@ -268,7 +268,7 @@ final class Almacen {
     @ObservationIgnored private var ordenFotos: [String] = []
     /// Cada colección agrupada por escapada (y ya ordenada). Se hace una sola vez
     /// por cada cambio que llega de la nube, no cada vez que se dibuja algo.
-    @ObservationIgnored private var agrupados: [Coleccion: Any] = [:]
+    @ObservationIgnored var agrupados: [Coleccion: Any] = [:]     // lo usa AlmacenConsultas.swift
     /// Documentos de la nube que este iPhone no ha podido leer, por colección (por ejemplo,
     /// si los escribió una versión más nueva de la app). Salen en Ajustes › Diagnóstico.
     private(set) var documentosIlegibles: [Coleccion: Int] = [:]
@@ -300,8 +300,8 @@ final class Almacen {
     private(set) var escapadasCargadas = false
 
     // Control interno (no se ve en pantalla: no hace falta vigilarlo).
-    @ObservationIgnored private var listeners: [ListenerRegistration] = []
-    @ObservationIgnored private var codigo = ""
+    @ObservationIgnored var listeners: [ListenerRegistration] = []
+    @ObservationIgnored var codigo = ""
     @ObservationIgnored private var fotosEnDescarga: Set<String> = []
     @ObservationIgnored private var billetesEnDescarga: Set<String> = []
     @ObservationIgnored private var pendientesPorColeccion: [String: Bool] = [:]
@@ -316,7 +316,7 @@ final class Almacen {
     // solo dejan leer y escribir a los iPhones que tienen un documento en "accesos".
 
     /// Devuelve el UID de este iPhone, iniciando sesión anónima si hace falta.
-    private func usuarioAnonimo() async throws -> String {
+    func usuarioAnonimo() async throws -> String {
         if let actual = Auth.auth().currentUser {
             miUid = actual.uid
             return actual.uid
@@ -469,273 +469,6 @@ final class Almacen {
     func revocarAcceso(_ acceso: Acceso) {
         guard acceso.id != miUid else { return }
         borrar(id: acceso.id, de: .accesos)
-    }
-
-    // MARK: Gestores (espacios de empresa)
-    // Los gestores van en el campo `gestores` del espacio, con el UID anónimo de cada iPhone.
-    // Las reglas de Firestore solo dejan cambiarlo a un gestor (y a quien crea la empresa).
-
-    /// Una persona del espacio (por su ID de la app) es gestora: alguno de sus iPhones lo es.
-    func esGestor(miId id: String) -> Bool {
-        accesos.contains { $0.miId == id && gestores.contains($0.id) }
-    }
-
-    /// Nombra gestor a un iPhone o se lo quita. Siempre queda al menos uno.
-    func cambiarGestor(uid: String, gestor: Bool) {
-        guard !codigo.isEmpty, esEmpresa, soyGestor, !uid.isEmpty else { return }
-        if !gestor && Almacen.quedariaSinGestores(gestores, quitando: uid) { return }
-        let valor = gestor ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid])
-        Firestore.firestore().collection("parejas").document(codigo)
-            .updateData(["gestores": valor]) { [weak self] error in
-                if let error = error {
-                    Task { @MainActor in self?.registrarFallo(error, "cambiar los gestores") }
-                }
-            }
-    }
-
-    /// Política de gastos de la empresa (0 = sin límite). Solo un gestor (también en las reglas).
-    func guardarPolitica(dietaDiaria dieta: Double, hotelNoche hotel: Double) {
-        guard !codigo.isEmpty, esEmpresa, soyGestor else { return }
-        dietaDiaria = max(0, dieta)
-        hotelNoche = max(0, hotel)
-        Firestore.firestore().collection("parejas").document(codigo)
-            .setData(["dietaDiaria": dietaDiaria, "hotelNoche": hotelNoche], merge: true) { [weak self] error in
-                if let error = error {
-                    Task { @MainActor in self?.registrarFallo(error, "guardar la política de gastos") }
-                }
-            }
-    }
-
-    /// Quitar a `uid` dejaría la empresa sin nadie que gestione.
-    nonisolated static func quedariaSinGestores(_ gestores: [String], quitando uid: String) -> Bool {
-        gestores.filter { $0 != uid }.isEmpty
-    }
-
-    // MARK: Admin del espacio (pantallas en AdminEspacio.swift)
-    // El campo `admin` lleva el UID del iPhone que creó el espacio. Puede pasárselo a otro
-    // iPhone de dentro y es el único que puede borrar el espacio entero. Los espacios de
-    // antes no tienen admin: lo reclama el iPhone que lleva más tiempo dentro.
-
-    /// El iPhone que lleva más tiempo en el espacio (empate: el UID menor, para que todos digan el mismo).
-    nonisolated static func iPhoneMasAntiguo(_ accesos: [Acceso]) -> String? {
-        accesos.min { $0.creadoEn != $1.creadoEn ? $0.creadoEn < $1.creadoEn : $0.id < $1.id }?.id
-    }
-
-    /// ¿Falta admin? No hay ninguno, o su iPhone ya no está dentro (reinstaló la app o se le quitó).
-    nonisolated static func faltaAdmin(admin: String, accesos: [Acceso]) -> Bool {
-        admin.isEmpty || !accesos.contains { $0.id == admin }
-    }
-
-    /// Este iPhone puede hacerse admin: falta uno y es el que lleva más tiempo dentro
-    /// (en una empresa, además, tiene que ser gestor). Solo con los datos ya de la nube.
-    var puedoHacermeAdmin: Bool {
-        guard !codigo.isEmpty, !miUid.isEmpty, espacioConfirmado, nubeConfirmada, soyGestor,
-              Almacen.faltaAdmin(admin: admin, accesos: accesos) else { return false }
-        return Almacen.iPhoneMasAntiguo(accesos) == miUid
-    }
-
-    func hacermeAdmin() {
-        guard puedoHacermeAdmin else { return }
-        admin = miUid
-        Firestore.firestore().collection("parejas").document(codigo)
-            .updateData(["admin": miUid]) { [weak self] error in
-                if let error = error {
-                    Task { @MainActor in self?.registrarFallo(error, "hacerte admin") }
-                }
-            }
-    }
-
-    /// El admin pasa el rol a otro iPhone de dentro (en una empresa, también lo hace gestor).
-    func pasarAdmin(a acceso: Acceso) {
-        guard !codigo.isEmpty, soyAdmin, acceso.id != miUid,
-              accesos.contains(where: { $0.id == acceso.id }) else { return }
-        var campos: [String: Any] = ["admin": acceso.id]
-        if esEmpresa { campos["gestores"] = FieldValue.arrayUnion([acceso.id]) }
-        admin = acceso.id
-        Firestore.firestore().collection("parejas").document(codigo)
-            .updateData(campos) { [weak self] error in
-                if let error = error {
-                    Task { @MainActor in self?.registrarFallo(error, "pasar el admin") }
-                }
-            }
-        anotarNovedad(icono: "🗝️", texto: "pasó el admin del espacio a \(acceso.nombre.isEmpty ? "otro iPhone" : acceso.nombre)", escapadaId: "")
-    }
-
-    /// Todo lo que cuelga del espacio, menos los accesos (van al final, para poder seguir borrando).
-    nonisolated static var coleccionesDelEspacio: [String] {
-        Coleccion.allCases.filter { $0 != .accesos }.map(\.rawValue) + ["miembros", "solicitudes"]
-    }
-
-    /// Borra el espacio entero de la nube. Solo el admin y con conexión. Por orden:
-    /// 1. marca el espacio como borrado (los demás iPhones lo ven y salen),
-    /// 2. borra todo lo de cada colección (pidiéndolo a la nube, no solo lo cargado aquí),
-    /// 3. quita los accesos de los demás iPhones,
-    /// 4. deja el espacio vacío, solo con la marca (así nadie puede volver a entrar con
-    ///    ese código ni «resucitarlo» un iPhone que estaba sin conexión),
-    /// 5. y por último quita el acceso de este iPhone.
-    /// Si algo falla a medias, se puede volver a intentar: retoma donde se quedó.
-    func borrarEspacioEntero() async throws {
-        guard !codigo.isEmpty, soyAdmin else { return }
-        let uid = miUid
-        let base = Firestore.firestore().collection("parejas").document(codigo)
-        borrandoEspacio = true
-
-        try await base.setData(["borrado": true], merge: true)
-
-        var refs: [DocumentReference] = []
-        for nombre in Almacen.coleccionesDelEspacio {
-            let docs = try await base.collection(nombre).getDocuments(source: .server)
-            refs.append(contentsOf: docs.documents.map(\.reference))
-        }
-        let otrosAccesos = try await base.collection(Coleccion.accesos.rawValue).getDocuments(source: .server)
-        refs.append(contentsOf: otrosAccesos.documents.filter { $0.documentID != uid }.map(\.reference))
-
-        for tanda in Almacen.tandas(refs, de: 400) {
-            let lote = Firestore.firestore().batch()
-            for ref in tanda { lote.deleteDocument(ref) }
-            try await lote.commit()
-        }
-
-        try await base.setData(["borrado": true, "borradoEn": Date()])
-        try await base.collection(Coleccion.accesos.rawValue).document(uid).delete()
-    }
-
-    // MARK: Pedir permiso para entrar (espacio cerrado; pantallas en PedirEntrada.swift)
-    // Si el espacio está cerrado y este iPhone no está dentro (por ejemplo, tras reinstalar
-    // la app), deja una petición en "solicitudes/{su UID}" con un número de 4 cifras.
-    // En los iPhones de dentro sale «Un iPhone quiere entrar» con ese mismo número; al
-    // dejarle entrar se crea su acceso y este iPhone entra solo.
-
-    /// true si la nube ha dicho «permiso denegado» (el espacio está cerrado a iPhones nuevos).
-    static func esAccesoDenegado(_ error: Error) -> Bool {
-        let ns = error as NSError
-        return ns.domain == "FIRFirestoreErrorDomain" && ns.code == 7
-    }
-
-    /// Envía la petición y espera la respuesta. Con `reconectar`, al dejarle entrar se conecta solo.
-    func pedirEntrada(codigo: String, miId: String, nombre: String, reconectar: Bool) async {
-        cancelarEscuchaPeticion()
-        peticion = .enviando
-        let uid: String
-        do {
-            uid = try await usuarioAnonimo()
-        } catch {
-            peticion = .error(Almacen.mensajeAcceso(error))
-            return
-        }
-        let numero = String(format: "%04d", Int.random(in: 0...9999))
-        let espacio = Firestore.firestore().collection("parejas").document(codigo)
-        let solicitud = espacio.collection("solicitudes").document(uid)
-        let datos: [String: Any] = [
-            "id": uid, "miId": miId, "nombre": String(nombre.recortado.prefix(60)),
-            "numero": numero, "creadaEn": Date(), "estado": "pendiente"
-        ]
-        do {
-            try await solicitud.setData(datos)
-        } catch {
-            peticion = .error(Almacen.esAccesoDenegado(error)
-                ? "La nube no deja enviar la petición: faltan las reglas nuevas (firestore.rules) en la consola de Firebase."
-                : "No se pudo enviar la petición: \(error.localizedDescription)")
-            return
-        }
-        peticion = .esperando(numero: numero)
-
-        // Le dejan entrar = aparece su acceso (cada iPhone puede ver el suyo).
-        let acceso = espacio.collection(Coleccion.accesos.rawValue).document(uid)
-            .addSnapshotListener { [weak self] snapshot, _ in
-                guard snapshot?.exists == true else { return }
-                Task { @MainActor in
-                    guard let self = self, case .esperando = self.peticion else { return }
-                    self.cancelarEscuchaPeticion()
-                    self.peticion = .admitida
-                    solicitud.delete { _ in }          // la petición ya no hace falta
-                    if reconectar {
-                        await self.conectar(codigo: codigo, miId: miId, miNombre: nombre)
-                    }
-                }
-            }
-        // Se la rechazan = su petición pasa a "rechazada".
-        let propia = solicitud.addSnapshotListener { [weak self] snapshot, _ in
-            let estado = snapshot?.data()?["estado"] as? String
-            Task { @MainActor in
-                guard let self = self, estado == "rechazada", case .esperando = self.peticion else { return }
-                self.cancelarEscuchaPeticion()
-                self.peticion = .rechazada
-            }
-        }
-        escuchasPeticion = [acceso, propia]
-    }
-
-    /// Deja de escuchar la respuesta a la petición.
-    func cancelarEscuchaPeticion() {
-        for l in escuchasPeticion { l.remove() }
-        escuchasPeticion = []
-    }
-
-    /// Cancela la petición (la borra de la nube) y vuelve al principio.
-    func cancelarPeticion(codigo: String) {
-        cancelarEscuchaPeticion()
-        if !miUid.isEmpty && !codigo.isEmpty {
-            Firestore.firestore().collection("parejas").document(codigo)
-                .collection("solicitudes").document(miUid).delete { _ in }
-        }
-        peticion = .ninguna
-    }
-
-    /// Las peticiones que esperan respuesta, la más reciente primero.
-    var solicitudesPendientes: [SolicitudEntrada] {
-        solicitudes.filter { $0.estado == "pendiente" }.sorted { $0.creadaEn > $1.creadaEn }
-    }
-
-    /// Deja entrar al iPhone que lo ha pedido: se le crea su acceso y se borra la petición.
-    func aceptarSolicitud(_ s: SolicitudEntrada) {
-        guard !codigo.isEmpty, !s.id.isEmpty else { return }
-        let base = Firestore.firestore().collection("parejas").document(codigo)
-        let datos: [String: Any] = ["id": s.id, "miId": s.miId, "nombre": s.nombre, "creadoEn": Date()]
-        base.collection(Coleccion.accesos.rawValue).document(s.id).setData(datos) { [weak self] error in
-            Task { @MainActor in
-                guard let self = self else { return }
-                if let error = error {
-                    self.registrarFallo(error, "dejar entrar al iPhone nuevo")
-                    return
-                }
-                base.collection("solicitudes").document(s.id).delete { _ in }
-                self.anotarNovedad(icono: "📱", texto: "dejó entrar a un iPhone nuevo (\(s.nombre))", escapadaId: "")
-            }
-        }
-    }
-
-    /// No le deja entrar (en su iPhone sale que no le han dejado).
-    func rechazarSolicitud(_ s: SolicitudEntrada) {
-        guard !codigo.isEmpty, !s.id.isEmpty else { return }
-        Firestore.firestore().collection("parejas").document(codigo)
-            .collection("solicitudes").document(s.id)
-            .updateData(["estado": "rechazada"]) { [weak self] error in
-                if let error = error {
-                    Task { @MainActor in self?.registrarFallo(error, "rechazar la petición") }
-                }
-            }
-    }
-
-    private func escucharSolicitudes(en base: DocumentReference) {
-        let registro = base.collection("solicitudes").addSnapshotListener { [weak self] snapshot, error in
-            Task { @MainActor in
-                guard let self = self, error == nil, let documentos = snapshot?.documents else { return }
-                var lista: [SolicitudEntrada] = []
-                let limite = Date().addingTimeInterval(-2 * 24 * 3600)
-                for documento in documentos {
-                    guard let s = try? documento.data(as: SolicitudEntrada.self) else { continue }
-                    // Las rechazadas hace más de 2 días se borran solas.
-                    if s.estado != "pendiente" && s.creadaEn < limite {
-                        documento.reference.delete { _ in }
-                        continue
-                    }
-                    lista.append(s)
-                }
-                if lista != self.solicitudes { self.solicitudes = lista }
-            }
-        }
-        listeners.append(registro)
     }
 
     // MARK: Conexión
@@ -1071,172 +804,15 @@ final class Almacen {
             }
     }
 
-    // MARK: Personas
-
-    func nombre(de id: String, miId: String) -> String {
-        // También para uno mismo: el nombre que sale en Miembros (en vez de "Tú").
-        if id == miId { return miembros.first(where: { $0.id == id })?.nombre ?? "Tú" }
-        return miembros.first(where: { $0.id == id })?.nombre ?? (esGrupo ? "Alguien" : "Tu pareja")
-    }
-
-    /// El nombre de la otra persona. En un grupo, los de los demás («Ana, Luis y Marta»).
-    func nombreDePareja(miId: String) -> String {
-        let otros = miembros.filter { $0.id != miId }.map(\.nombre)
-        if esGrupo && otros.count > 1 { return Almacen.listaDeNombres(otros) }
-        return otros.first ?? (esGrupo ? "Los demás" : "Tu pareja")
-    }
-
-    /// «Ana», «Ana y Luis», «Ana, Luis y Marta».
-    nonisolated static func listaDeNombres(_ nombres: [String]) -> String {
-        guard nombres.count > 1 else { return nombres.first ?? "" }
-        return nombres.dropLast().joined(separator: ", ") + " y " + (nombres.last ?? "")
-    }
-
-    func hayPareja(miId: String) -> Bool {
-        miembros.contains(where: { $0.id != miId })
-    }
-
-    // MARK: Consultas por escapada
-
-    func escapada(_ id: String) -> Escapada? {
-        escapadas.first(where: { $0.id == id })
-    }
-
-    /// La lista de una colección agrupada por escapada (u otra clave) y ya ordenada.
-    /// Se calcula la primera vez que se pide tras cada cambio de la nube y luego se reutiliza.
-    /// `lista` se lee siempre (también si ya estaba agrupada): así cada pantalla se sigue
-    /// redibujando cuando cambia esa colección.
-    func agrupado<T>(_ coleccion: Coleccion, _ lista: [T], por clave: (T) -> String,
-                     orden: (T, T) -> Bool) -> [String: [T]] {
-        if let hecho = agrupados[coleccion] as? [String: [T]] { return hecho }
-        let hecho = Almacen.agrupar(lista, por: clave, orden: orden)
-        agrupados[coleccion] = hecho
-        return hecho
-    }
-
-    /// Lo mismo que `filter` + `sorted` para cada clave, pero de una vez para todas.
-    nonisolated static func agrupar<T>(_ lista: [T], por clave: (T) -> String,
-                                       orden: (T, T) -> Bool) -> [String: [T]] {
-        Dictionary(grouping: lista, by: clave).mapValues { $0.sorted(by: orden) }
-    }
-
-    func vuelosDe(_ id: String) -> [Vuelo] {
-        agrupado(.vuelos, vuelos, por: { $0.escapadaId }, orden: { $0.fechaHoraSalida < $1.fechaHoraSalida })[id] ?? []
-    }
-
-    func trenesDe(_ id: String) -> [TrenViaje] {
-        agrupado(.trenes, trenes, por: { $0.escapadaId }, orden: { $0.fechaHoraSalida < $1.fechaHoraSalida })[id] ?? []
-    }
-
-    func alojamientosDe(_ id: String) -> [Alojamiento] {
-        agrupado(.alojamientos, alojamientos, por: { $0.escapadaId }, orden: { $0.entrada < $1.entrada })[id] ?? []
-    }
-
-    /// Entradas y tours: primero las que tienen día (por fecha y hora); al final, las de fecha abierta.
-    func entradasDe(_ id: String) -> [Entrada] {
-        agrupado(.entradas, entradas, por: { $0.escapadaId }, orden: { (a: Entrada, b: Entrada) -> Bool in
-            if a.conFecha != b.conFecha { return a.conFecha }
-            return a.conFecha ? a.fecha < b.fecha : a.creadoEn < b.creadoEn
-        })[id] ?? []
-    }
-
-    func gastosDe(_ id: String) -> [Gasto] {
-        agrupado(.gastos, gastos, por: { $0.escapadaId }, orden: { $0.fecha > $1.fecha })[id] ?? []
-    }
-
-    func checklistDe(_ id: String) -> [ItemChecklist] {
-        agrupado(.checklist, checklist, por: { $0.escapadaId }, orden: { $0.creadoEn < $1.creadoEn })[id] ?? []
-    }
-
-    func actividadesDe(_ id: String) -> [Actividad] {
-        agrupado(.actividades, actividades, por: { $0.escapadaId }, orden: { $0.creadaEn < $1.creadaEn })[id] ?? []
-    }
-
-    func ideasDe(_ id: String) -> [Idea] {
-        agrupado(.ideas, ideas, por: { $0.escapadaId }, orden: { $0.creadaEn < $1.creadaEn })[id] ?? []
-    }
-
-    func retosDe(_ id: String) -> [Reto] {
-        agrupado(.retos, retos, por: { $0.escapadaId }, orden: { $0.creadoEn < $1.creadoEn })[id] ?? []
-    }
-
-    func reto(_ id: String) -> Reto? {
-        retos.first(where: { $0.id == id })
-    }
-
-    func pagosDe(_ id: String) -> [PagoPareja] {
-        agrupado(.pagos, pagos, por: { $0.escapadaId }, orden: { $0.fecha > $1.fecha })[id] ?? []
-    }
-
-    func opcionesDe(_ id: String) -> [Opcion] {
-        agrupado(.opciones, opciones, por: { $0.escapadaId }, orden: { $0.creadoEn < $1.creadoEn })[id] ?? []
-    }
-
-    func aportacionesDe(hucha id: String) -> [Aportacion] {
-        agrupado(.aportaciones, aportaciones, por: { $0.huchaId }, orden: { $0.fecha > $1.fecha })[id] ?? []
-    }
-
-    func ahorrado(en hucha: Hucha) -> Double {
-        aportaciones.filter { $0.huchaId == hucha.id }.reduce(0) { $0 + $1.importe }
-    }
-
-    /// Borra la hucha y todas sus aportaciones.
-    func borrarHucha(_ hucha: Hucha) {
-        guard !codigo.isEmpty else { return }
-        let lote = Firestore.firestore().batch()
-        for a in aportaciones where a.huchaId == hucha.id { lote.deleteDocument(referencia(.aportaciones, a.id)) }
-        lote.deleteDocument(referencia(.huchas, hucha.id))
-        lote.commit { [weak self] error in
-            if let error = error {
-                Task { @MainActor in self?.registrarFallo(error, "borrar la hucha") }
-            }
-        }
-    }
-
-    /// Marca una opción como la elegida de su tipo (y quita la marca a las demás de ese tipo).
-    func elegirOpcion(_ opcion: Opcion, elegida: Bool) {
-        guard !codigo.isEmpty else { return }
-        let lote = Firestore.firestore().batch()
-        if elegida {
-            for o in opciones where o.escapadaId == opcion.escapadaId && o.tipo == opcion.tipo && o.id != opcion.id && o.elegida {
-                lote.updateData(["elegida": false], forDocument: referencia(.opciones, o.id))
-            }
-            anotarNovedad(icono: "✅", texto: "eligió la opción \(opcion.titulo)", escapadaId: opcion.escapadaId)
-        }
-        lote.updateData(["elegida": elegida], forDocument: referencia(.opciones, opcion.id))
-        lote.commit { [weak self] error in
-            if let error = error {
-                Task { @MainActor in self?.registrarFallo(error, "elegir la opción") }
-            }
-        }
-    }
-
-    /// Fechas especiales ordenadas por la próxima vez que tocan.
-    var fechasEspecialesOrdenadas: [FechaEspecial] {
-        fechasEspeciales.sorted { ($0.diasHasta() ?? Int.max) < ($1.diasHasta() ?? Int.max) }
-    }
-
-    func totalGastado(_ id: String) -> Double {
-        gastosDe(id).reduce(0) { $0 + $1.importe }
-    }
-
-    /// Primera salida (vuelo o tren) del día de inicio, para la cuenta atrás.
-    func primeraSalida(de escapada: Escapada) -> Date? {
-        let inicio = escapada.fechaInicio.inicioDelDia
-        let fin = inicio.sumando(dias: 1)
-        let fechas = vuelosDe(escapada.id).map { $0.fechaHoraSalida } + trenesDe(escapada.id).map { $0.fechaHoraSalida }
-        return fechas.filter { $0 >= inicio && $0 < fin }.min()
-    }
-
     // MARK: Escritura
 
-    private func referencia(_ coleccion: Coleccion, _ id: String) -> DocumentReference {
+    func referencia(_ coleccion: Coleccion, _ id: String) -> DocumentReference {
         Firestore.firestore()
             .collection("parejas").document(codigo)
             .collection(coleccion.rawValue).document(id)
     }
 
-    private func registrarFallo(_ error: Error, _ accion: String) {
+    func registrarFallo(_ error: Error, _ accion: String) {
         estado = .error("No se pudo \(accion): \(error.localizedDescription)")
     }
 

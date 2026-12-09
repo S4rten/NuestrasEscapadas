@@ -98,7 +98,7 @@ struct ReservasSecciones: View {
 
         // Entradas y tours: museos, parques, espectáculos, free tours, tours de pago…
         // En una empresa no tienen sentido (Empresa.swift).
-        if !almacen.esEmpresa {
+        if almacen.capacidades.entradas {
         Section {
             ForEach(almacen.entradasDe(escapada.id)) { entrada in
                 VStack(alignment: .leading, spacing: 8) {
