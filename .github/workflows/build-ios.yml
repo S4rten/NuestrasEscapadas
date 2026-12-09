@@ -24,7 +24,7 @@ jobs:
   build-ipa:
     # Mac con Apple Silicon y Xcode 26 (los Intel van más lentos y GitHub los está retirando).
     # La app se ve igual que antes gracias a UIDesignRequiresCompatibility (project.yml).
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
 
     steps:
@@ -130,7 +130,7 @@ jobs:
   # Pruebas automáticas (carpeta Tests/) en el simulador de iPhone. Van a la vez que el
   # .ipa; si una falla, sale la cruz roja y NO se publica el .ipa para descargar.
   pruebas:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 80
 
     steps:
