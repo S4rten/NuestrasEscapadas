@@ -744,7 +744,7 @@ struct FormularioGasto: View {
         } else {
             g.porcentajePagador = min(max(porcentajePagador, 0), 100)
         }
-        almacen.guardar(g, en: .gastos)
+        almacen.guardar(g, en: .gastos, antes: existente)
         dismiss()
     }
 }

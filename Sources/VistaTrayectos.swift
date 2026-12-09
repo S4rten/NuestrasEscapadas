@@ -265,7 +265,8 @@ enum Ambiente {
     static func mover(_ a: Actividad, aDia dia: Int, escapada: Escapada, almacen: Almacen) {
         var campos: [String: Any] = ["dia": dia]
         if let h = a.hora {
-            campos["hora"] = escapada.fechaParaDia(dia).combinando(horaDe: h)
+            // Misma hora de reloj (la de allí en un viaje con zona), otro día.
+            campos["hora"] = escapada.fecha(delDia: dia, reloj: escapada.horaParaSelector(h))
         }
         almacen.actualizar(a.id, en: .actividades, campos: campos)
     }

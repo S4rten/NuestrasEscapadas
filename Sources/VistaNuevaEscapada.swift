@@ -79,6 +79,9 @@ struct NuevaEscapadaView: View {
     /// Escapada nueva: tras elegir la ida, la vuelta queda en ese mismo día y hay que elegirla.
     @State private var vueltaPorElegir = false
     @State private var confirmandoMismoDia = false
+    /// Viaje de antes (sin zona): pasar sus planes a la hora del destino (ZonaHoraria.swift).
+    @State private var usarHoraDestino = false
+    @ObservedObject private var zonas = ZonasDestino.compartido
 
     /// Al cambiar la ida de una escapada nueva, la vuelta se coloca en ese día (no puede ser antes).
     private var fechaIda: Binding<Date> {
@@ -212,6 +215,19 @@ struct NuevaEscapadaView: View {
                     }
                 }
 
+                // Viaje de antes, sin zona: se puede pasar a la hora del destino (los nuevos ya la llevan).
+                if existente?.zonaHoraria.isEmpty == true, let lat = latitud, let lon = longitud,
+                   let zonaDestino = zonas.zona(lat: lat, lon: lon),
+                   zonaDestino.identifier != TimeZone.current.identifier {
+                    Section {
+                        Toggle("Horas del plan en hora de \(zonaDestino.ciudadLegible)", isOn: $usarHoraDestino)
+                    } header: {
+                        Text("Hora del destino")
+                    } footer: {
+                        Text("Las horas que ya tenéis no cambian (las 10:00 siguen siendo las 10:00, pero de allí) y ya no se moverán cuando estéis allí. Hacedlo antes de salir de viaje.")
+                    }
+                }
+
                 // En una empresa no hay presupuesto (manda la política de gastos).
                 if almacen.capacidades.presupuesto {
                 Section {
@@ -283,6 +299,12 @@ struct NuevaEscapadaView: View {
             .onAppear { cargarSiHaceFalta() }
             .onChange(of: inicio) { _, nuevo in
                 if fin < nuevo { fin = nuevo }
+            }
+            // La zona horaria del destino, ya averiguada al guardar (y para el interruptor de arriba).
+            .task(id: "\(latitud ?? 0),\(longitud ?? 0)") {
+                if let lat = latitud, let lon = longitud {
+                    await zonas.averiguar(lat: lat, lon: lon)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -388,15 +410,30 @@ struct NuevaEscapadaView: View {
 
             let finCorregido = max(fin, inicio)
 
+            // Zona horaria del destino (ZonaHoraria.swift): las horas del plan serán las de allí.
+            var zonaDestino: TimeZone? = nil
+            if let lat = lat, let lon = lon {
+                zonaDestino = await ZonasDestino.compartido.averiguar(lat: lat, lon: lon)
+            }
+
             if let e = existente {
+                // Las fechas que se cambian se guardan a mediodía; las que no, tal cual estaban.
+                let cal = Calendar.current
                 var campos: [String: Any] = [
                     "titulo": titulo.recortado,
                     "destino": destinoLimpio,
                     "divisaDestino": moneda,
-                    "fechaInicio": inicio,
-                    "fechaFin": finCorregido,
+                    "fechaInicio": cal.isDate(inicio, inSameDayAs: e.fechaInicio) ? e.fechaInicio : Escapada.aMediodia(inicio),
+                    "fechaFin": cal.isDate(finCorregido, inSameDayAs: e.fechaFin) ? e.fechaFin : Escapada.aMediodia(finCorregido),
                     "icono": icono
                 ]
+                // Un viaje con zona que cambia de destino (o uno de antes, si se ha pedido) pasa
+                // a la zona nueva sin mover la hora de reloj de sus planes.
+                if let nueva = zonaDestino, nueva.identifier != e.zonaHoraria,
+                   !e.zonaHoraria.isEmpty || usarHoraDestino {
+                    campos["zonaHoraria"] = nueva.identifier
+                    almacen.moverHorasDelViaje(de: e.id, desde: e.zona, a: nueva)
+                }
                 if let lat = lat, let lon = lon {
                     campos["latitud"] = lat
                     campos["longitud"] = lon
@@ -428,8 +465,9 @@ struct NuevaEscapadaView: View {
                 nueva.latitud = lat
                 nueva.longitud = lon
                 nueva.divisaDestino = moneda
-                nueva.fechaInicio = inicio
-                nueva.fechaFin = finCorregido
+                nueva.fechaInicio = Escapada.aMediodia(inicio)
+                nueva.fechaFin = Escapada.aMediodia(finCorregido)
+                nueva.zonaHoraria = zonaDestino?.identifier ?? ""
                 nueva.icono = icono
                 nueva.esSorpresa = esSorpresa
                 nueva.pistaSorpresa = esSorpresa ? pista.recortado : ""

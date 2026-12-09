@@ -28,6 +28,10 @@ struct DiagnosticoView: View {
     var body: some View {
         Form {
             seccionNube
+            // Cambios que la nube no ha aceptado (FallosNube.swift).
+            SeccionFallosNube()
+            // Cierres y bloqueos de la app en este iPhone (RegistroCierres.swift).
+            SeccionCierres()
             // Cuánto ocupáis de la nube gratis (EspacioNube.swift).
             SeccionEspacioNube()
             seccionInstalacion

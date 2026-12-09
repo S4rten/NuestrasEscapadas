@@ -27,11 +27,19 @@ extension Almacen {
         let calendario = Calendar.current
         let fecha = escapada.fechaParaDia(dia)
         var lista: [EventoLinea] = []
+        // Viaje con zona: los planes y las reservas van con la hora de allí (ZonaHoraria.swift).
+        let zonaViaje = escapada.zonaSiTiene
+        /// ¿Cae ese día del viaje? (con la hora de allí, en un viaje con zona).
+        func esDelDia(_ instante: Date) -> Bool {
+            calendario.isDate(escapada.horaParaSelector(instante), inSameDayAs: fecha)
+        }
 
         // El día del vuelo se cuenta en la hora local de su aeropuerto.
         for v in vuelosDe(escapada.id) where v.saleElDia(fecha) {
             var detalles = [v.aerolinea, v.numeroVuelo, v.terminalPuerta].filter { !$0.isEmpty }
-            if !v.zonaSalida.isEmpty && v.zonaSalida != TimeZone.current.identifier {
+            // En un viaje con zona, el vuelo ya sale con la hora de su aeropuerto (como todo lo demás).
+            let conHoraLocal = zonaViaje != nil && !v.zonaSalida.isEmpty
+            if !conHoraLocal && !v.zonaSalida.isEmpty && v.zonaSalida != TimeZone.current.identifier {
                 detalles.append("sale \(v.horaSalidaLocal) hora local")
             }
             if let estado = ServicioEstadoVuelos.compartido.resumen(de: v) {
@@ -45,11 +53,12 @@ extension Almacen {
                 icono: "✈️",
                 actividadId: nil,
                 completada: false,
-                enlace: urlDesdeTexto(v.urlReserva)
+                enlace: urlDesdeTexto(v.urlReserva),
+                zona: conHoraLocal ? v.zonaDeSalida : nil
             ))
         }
 
-        for t in trenesDe(escapada.id) where calendario.isDate(t.fechaHoraSalida, inSameDayAs: fecha) {
+        for t in trenesDe(escapada.id) where esDelDia(t.fechaHoraSalida) {
             lista.append(EventoLinea(
                 id: "tren-\(t.id)",
                 hora: t.fechaHoraSalida,
@@ -60,7 +69,8 @@ extension Almacen {
                 completada: false,
                 enlace: urlDesdeTexto(t.urlReserva),
                 ruta: urlRuta(destino: "Estación \(t.estacionOrigen)"),
-                lugar: LugarMapa(nombre: "Estación \(t.estacionOrigen)")
+                lugar: LugarMapa(nombre: "Estación \(t.estacionOrigen)"),
+                zona: zonaViaje
             ))
         }
 
@@ -72,7 +82,7 @@ extension Almacen {
             let destinoRuta = a.direccion.isEmpty
                 ? (a.nombre.isEmpty ? "" : "\(a.nombre), \(escapada.destino)")
                 : a.direccion
-            if calendario.isDate(a.entrada, inSameDayAs: fecha) {
+            if esDelDia(a.entrada) {
                 lista.append(EventoLinea(
                     id: "entrada-\(a.id)",
                     hora: a.entrada,
@@ -83,10 +93,11 @@ extension Almacen {
                     completada: false,
                     enlace: urlDesdeTexto(a.urlReserva),
                     ruta: urlRuta(destino: destinoRuta),
-                    lugar: destinoRuta.isEmpty ? nil : LugarMapa(nombre: destinoRuta)
+                    lugar: destinoRuta.isEmpty ? nil : LugarMapa(nombre: destinoRuta),
+                    zona: zonaViaje
                 ))
             }
-            if calendario.isDate(a.salida, inSameDayAs: fecha) {
+            if esDelDia(a.salida) {
                 lista.append(EventoLinea(
                     id: "salida-\(a.id)",
                     hora: a.salida,
@@ -95,14 +106,15 @@ extension Almacen {
                     icono: "🧳",
                     actividadId: nil,
                     completada: false,
-                    enlace: urlDesdeTexto(a.urlReserva)
+                    enlace: urlDesdeTexto(a.urlReserva),
+                    zona: zonaViaje
                 ))
             }
         }
 
         // Entradas y tours (Reservas › Entradas) de este día o con fecha abierta.
         let entradasDelDia = entradasDe(escapada.id).filter { en in
-            !en.conFecha || calendario.isDate(en.fecha, inSameDayAs: fecha)
+            !en.conFecha || esDelDia(en.fecha)
         }
 
         // Los planes del viaje se buscan una sola vez, y de paso los días de cada plan de varios días.
@@ -131,7 +143,7 @@ extension Almacen {
             }
             // Agenda de empresa: reunión con su contacto y notas (Empresa.swift).
             if actividad.esReunion { subtitulo = actividad.todoElDia ? "Reunión · todo el día" : "Reunión" }
-            if actividad.horaFin != nil, let tramo = actividad.tramoHoras { subtitulo += " · \(tramo)" }
+            if actividad.horaFin != nil, let tramo = actividad.tramoHoras(en: escapada.zona) { subtitulo += " · \(tramo)" }
             if !actividad.contacto.isEmpty { subtitulo += " · 👤 \(actividad.contacto)" }
             if !actividad.notas.isEmpty { subtitulo += " · 📝 \(actividad.notas)" }
             lista.append(EventoLinea(
@@ -145,7 +157,9 @@ extension Almacen {
                 enlace: urlDesdeTexto(actividad.urlSitio),
                 ruta: lugar.urlPreferida,
                 todoElDia: actividad.todoElDia,
-                lugar: lugar
+                lugar: lugar,
+                // Viaje con zona: la hora del plan es la del destino (ZonaHoraria.swift).
+                zona: escapada.zonaHoraria.isEmpty ? nil : escapada.zona
             ))
         }
 
@@ -169,14 +183,16 @@ extension Almacen {
                 completada: false,
                 enlace: urlDesdeTexto(en.urlReserva),
                 ruta: lugarEntrada?.urlPreferida,
-                lugar: lugarEntrada
+                lugar: lugarEntrada,
+                zona: zonaViaje
             ))
         }
 
-        // Los planes de todo el día van siempre arriba; el resto, por hora.
+        // Los planes de todo el día van siempre arriba; el resto, por hora (de reloj: así un
+        // plan de las 10:00 del destino va antes que un tren de las 11:00, se mire desde donde se mire).
         return lista.sorted { a, b in
             if a.todoElDia != b.todoElDia { return a.todoElDia }
-            switch (a.hora, b.hora) {
+            switch (a.horaParaOrdenar, b.horaParaOrdenar) {
             case let (x?, y?):
                 return x < y
             case (_?, nil):
@@ -252,7 +268,7 @@ struct FilaEventoCompacta: View {
                 Text(evento.titulo)
                     .font(destacado ? .titular(.subheadline) : .subheadline)
                     .foregroundStyle(Tema.tinta)
-                Text(evento.todoElDia ? "Todo el día" : (evento.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "Sin hora fija"))
+                Text(evento.todoElDia ? "Todo el día" : (evento.textoHora ?? "Sin hora fija"))
                     .font(.caption2)
                     .foregroundStyle(Tema.tintaSuave)
             }
@@ -317,7 +333,7 @@ struct TarjetaHoy: View {
                 } else {
                     ForEach(pendientes) { e in
                         HStack(spacing: 10) {
-                            Text(e.todoElDia ? "Día" : (e.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—"))
+                            Text(e.todoElDia ? "Día" : (e.textoHora ?? "—"))
                                 .font(.caption.bold().monospacedDigit())
                                 .foregroundStyle(Tema.coral)
                                 .frame(width: 48, alignment: .leading)

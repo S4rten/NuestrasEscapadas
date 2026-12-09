@@ -146,11 +146,12 @@ extension CocheAlquiler {
                 llegadas.append(v.fechaHoraLlegada.mismaHoraDeReloj(de: v.zonaDeLlegada, a: .current))
             }
         }
+        // Los trenes, con la hora de allí (viaje con zona; si no, igual que siempre).
         for t in almacen.trenesDe(e.id) {
             if t.trayecto == "Vuelta" {
-                salidasTren.append(t.fechaHoraSalida)
+                salidasTren.append(e.horaParaSelector(t.fechaHoraSalida))
             } else {
-                llegadas.append(t.fechaHoraLlegada)
+                llegadas.append(e.horaParaSelector(t.fechaHoraLlegada))
             }
         }
         if let llegada = llegadas.filter({ $0 < limiteIda }).max() {
@@ -182,7 +183,8 @@ extension Almacen {
         let cal = Calendar.current
         var lista: [EventoLinea] = []
         for c in cochesDe(escapada.id) {
-            if cal.isDate(c.recogida, inSameDayAs: fecha) {
+            // Viaje con zona: el día y la hora, los de allí (ZonaHoraria.swift).
+            if cal.isDate(escapada.horaParaSelector(c.recogida), inSameDayAs: fecha) {
                 let lugar = c.lugarRecogidaMapa(destino: escapada.destino)
                 lista.append(EventoLinea(
                     id: "cocheR-\(c.id)",
@@ -194,10 +196,11 @@ extension Almacen {
                     completada: false,
                     enlace: urlDesdeTexto(c.urlReserva),
                     ruta: lugar?.urlPreferida,
-                    lugar: lugar
+                    lugar: lugar,
+                    zona: escapada.zonaSiTiene
                 ))
             }
-            if cal.isDate(c.devolucion, inSameDayAs: fecha) {
+            if cal.isDate(escapada.horaParaSelector(c.devolucion), inSameDayAs: fecha) {
                 let lugar = c.lugarDevolucionMapa(destino: escapada.destino)
                 var detalles = [c.sitioDevolucion]
                 if c.politica == .lleno { detalles.append("⛽ con el depósito lleno") }
@@ -211,7 +214,8 @@ extension Almacen {
                     completada: false,
                     enlace: urlDesdeTexto(c.urlReserva),
                     ruta: lugar?.urlPreferida,
-                    lugar: lugar
+                    lugar: lugar,
+                    zona: escapada.zonaSiTiene
                 ))
             }
         }
@@ -253,14 +257,17 @@ extension Almacen {
         }
         for t in trenesDe(e.id) {
             if t.trayecto == "Vuelta" {
-                salidasVuelta.append((nombre: "tren", hora: t.fechaHoraSalida, esVuelo: false))
+                salidasVuelta.append((nombre: "tren", hora: e.horaParaSelector(t.fechaHoraSalida), esVuelo: false))
             } else {
-                llegadasIda.append((nombre: "tren", hora: t.fechaHoraLlegada))
+                llegadasIda.append((nombre: "tren", hora: e.horaParaSelector(t.fechaHoraLlegada)))
             }
         }
 
-        for c in coches {
-            let revisar = AccionRevision(titulo: "Revisar", hoja: .coche(c))
+        for guardado in coches {
+            // Las cuentas y los textos, con la hora de allí; lo de «ahora» y los formularios,
+            // con el coche tal como está guardado.
+            let c = e.enReloj(guardado)
+            let revisar = AccionRevision(titulo: "Revisar", hoja: .coche(guardado))
             if c.devolucion <= c.recogida {
                 punto("coche-horas-\(c.id)", .importante, "🚗", "Revisad las horas del coche",
                       "La devolución (\(dia(c.devolucion)), \(hora(c.devolucion))) es antes que la recogida (\(dia(c.recogida)), \(hora(c.recogida))).",
@@ -301,17 +308,17 @@ extension Almacen {
             }
 
             // El día de la recogida: fotos del coche.
-            if ahora >= c.recogida.addingTimeInterval(-3 * 3600) && ahora <= c.recogida.addingTimeInterval(12 * 3600) {
+            if ahora >= guardado.recogida.addingTimeInterval(-3 * 3600) && ahora <= guardado.recogida.addingTimeInterval(12 * 3600) {
                 let fotos = billetesDe(reserva: c.id).filter { $0.titulo.hasPrefix(FotosCocheView.Momento.recogida.rawValue) }
                 if fotos.isEmpty {
                     punto("coche-fotos-\(c.id)", .revisar, "📸", "Haced fotos del coche al recogerlo",
                           "Cada lado, los golpes y arañazos, el cuentakilómetros y el combustible. Quedan con la fecha por si luego os cobran algo que ya tenía.",
-                          AccionRevision(titulo: "Hacer fotos", hoja: .fotosCoche(c)))
+                          AccionRevision(titulo: "Hacer fotos", hoja: .fotosCoche(guardado)))
                 }
             }
 
             // El día de la devolución con lleno/lleno: repostar cerca de la oficina.
-            if c.politica == .lleno && cal.isDateInToday(c.devolucion) && ahora < c.devolucion {
+            if c.politica == .lleno && cal.isDateInToday(guardado.devolucion) && ahora < guardado.devolucion {
                 punto("coche-gasolina-\(c.id)", .info, "⛽", "Devolved el coche con el depósito lleno",
                       "Echad gasolina cerca de la oficina antes de las \(hora(c.devolucion)): si no, os cobran el combustible bastante más caro. Guardad el tique.")
             }
@@ -333,7 +340,7 @@ struct SeccionCochesAlquiler: View {
         Section {
             ForEach(almacen.cochesDe(escapada.id)) { coche in
                 VStack(alignment: .leading, spacing: 8) {
-                    TarjetaCoche(coche: coche, destino: escapada.destino)
+                    TarjetaCoche(coche: escapada.enReloj(coche), destino: escapada.destino)   // con la hora de allí
                     BotonFotosCoche(coche: coche, hoja: $hoja)
                 }
                 .contentShape(Rectangle())
@@ -487,6 +494,8 @@ struct FormularioCoche: View {
     let escapada: Escapada
     private let esNuevo: Bool
     private let vacio: Bool                                 // nuevo de verdad (no viene de Opciones)
+    /// Cómo estaba al abrir el formulario: al guardar solo se manda lo que ha cambiado.
+    private let original: CocheAlquiler?
 
     @State private var coche: CocheAlquiler
     @State private var precio = DatosPrecio()               // lo que costó (va a Gastos)
@@ -501,7 +510,9 @@ struct FormularioCoche: View {
         self.escapada = escapada
         self.esNuevo = (existente == nil) || esBorrador
         self.vacio = existente == nil
-        var c = existente ?? CocheAlquiler()
+        self.original = esBorrador ? nil : existente
+        // Ya guardado: sus horas, con el reloj de allí (en un viaje sin zona, igual que siempre).
+        var c = existente.map { esBorrador ? $0 : escapada.enReloj($0) } ?? CocheAlquiler()
         if existente == nil {
             c.escapadaId = escapada.id
             c.recogida = escapada.fechaInicio.conHora(10)
@@ -526,6 +537,13 @@ struct FormularioCoche: View {
         precio.valido && coche.devolucion > coche.recogida
     }
 
+    /// Pie de «Recogida» (con la nota de la hora del destino si hace falta).
+    private var pieRecogida: String {
+        let texto = "La oficina, el aeropuerto o la estación. Elegid el sitio en las sugerencias del mapa para tener «Cómo llegar»."
+        guard let nota = escapada.notaHoraDestino else { return texto }
+        return texto + " " + nota
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -543,7 +561,7 @@ struct FormularioCoche: View {
                 } header: {
                     Text("Recogida")
                 } footer: {
-                    Text("La oficina, el aeropuerto o la estación. Elegid el sitio en las sugerencias del mapa para tener «Cómo llegar».")
+                    Text(pieRecogida)
                 }
 
                 Section {
@@ -619,7 +637,7 @@ struct FormularioCoche: View {
     }
 
     private func guardar() {
-        var c = coche
+        var c = escapada.deReloj(coche)         // las horas del formulario, como instantes de allí
         c.escapadaId = escapada.id
         c.empresa = c.empresa.recortado
         c.modelo = c.modelo.recortado
@@ -652,7 +670,7 @@ struct FormularioCoche: View {
             c.lonDevolucion = nil
         }
         if c.creadoPorId.isEmpty { c.creadoPorId = sesion.miId }
-        almacen.guardar(c, en: .coches)
+        almacen.guardar(c, en: .coches, antes: original)
         // El precio va a Gastos como un gasto enlazado al coche.
         GastoDeReserva.guardar(
             precio, reservaId: c.id, escapadaId: escapada.id,

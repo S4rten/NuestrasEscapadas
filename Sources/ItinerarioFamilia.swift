@@ -51,16 +51,16 @@ extension Almacen {
             }
         }
 
-        // Trenes.
+        // Trenes (en un viaje con zona, con la hora de allí, como en el Plan).
         let trenes = trenesDe(e.id)
         if !trenes.isEmpty {
             lineas.append("")
             lineas.append("🚆 Trenes")
             for t in trenes {
-                var partes = ["• \(dia(t.fechaHoraSalida)): \(t.estacionOrigen) → \(t.estacionDestino)"]
+                var partes = ["• \(dia(t.fechaHoraSalida, zona: e.zona)): \(t.estacionOrigen) → \(t.estacionDestino)"]
                 if !t.operadora.isEmpty { partes.append(t.operadora) }
-                let sale = t.fechaHoraSalida.formatted(date: .omitted, time: .shortened)
-                let llega = t.fechaHoraLlegada.formatted(date: .omitted, time: .shortened)
+                let sale = e.textoHora(t.fechaHoraSalida)
+                let llega = e.textoHora(t.fechaHoraLlegada)
                 partes.append("sale a las \(sale) y llega a las \(llega)")
                 lineas.append(partes.joined(separator: " · "))
             }
@@ -73,7 +73,7 @@ extension Almacen {
             lineas.append("🏨 Dónde dormimos")
             for h in alojamientos {
                 let nombre = h.nombre.recortado.isEmpty ? "Alojamiento" : h.nombre.recortado
-                lineas.append("• \(nombre) · del \(dia(h.entrada)) al \(dia(h.salida))")
+                lineas.append("• \(nombre) · del \(dia(h.entrada, zona: e.zona)) al \(dia(h.salida, zona: e.zona))")
                 let direccion = h.direccion.recortado
                 if !direccion.isEmpty { lineas.append("   \(direccion)") }
             }
@@ -88,15 +88,15 @@ extension Almacen {
                 var cosas: [String] = []
                 for a in planes {
                     if let h = a.hora, !a.todoElDia {
-                        cosas.append("\(a.nombreSitio) (\(h.formatted(date: .omitted, time: .shortened)))")
+                        cosas.append("\(a.nombreSitio) (\(e.textoHora(h)))")
                     } else {
                         cosas.append(a.nombreSitio)
                     }
                 }
-                for en in entradasDe(e.id) where en.conFecha && calendario.isDate(en.fecha, inSameDayAs: fecha) {
+                for en in entradasDe(e.id) where en.conFecha && calendario.isDate(e.horaParaSelector(en.fecha), inSameDayAs: fecha) {
                     if planes.contains(where: { Entrada.mismoSitio($0.nombreSitio, en.nombre) }) { continue }
                     cosas.append(en.conHora
-                                 ? "\(en.nombreVisible) (\(en.fecha.formatted(date: .omitted, time: .shortened)))"
+                                 ? "\(en.nombreVisible) (\(e.textoHora(en.fecha)))"
                                  : en.nombreVisible)
                 }
                 if !cosas.isEmpty {

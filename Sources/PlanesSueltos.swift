@@ -874,7 +874,7 @@ struct FormularioPlanSuelto: View {
     /// el evento (sin duplicarlo); si iOS no deja, avisa antes de cerrar.
     private func guardarYCerrar() async {
         let plan = construir()
-        almacen.guardar(plan, en: .planes)
+        almacen.guardar(plan, en: .planes, antes: existente)
         guard Calendario.desactualizado(plan) else {
             dismiss()
             return
@@ -911,7 +911,7 @@ struct FormularioPlanSuelto: View {
     /// (o cambia el evento que ya había, sin duplicarlo).
     private func anadirAlCalendario() async {
         let plan = construir()
-        almacen.guardar(plan, en: .planes)
+        almacen.guardar(plan, en: .planes, antes: existente)
         anadiendo = true
         defer { anadiendo = false }
         do {

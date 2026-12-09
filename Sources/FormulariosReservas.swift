@@ -13,6 +13,8 @@ struct FormularioVuelo: View {
 
     let escapada: Escapada
     private let esNuevo: Bool
+    /// Cómo estaba al abrir el formulario: al guardar solo se manda lo que ha cambiado.
+    private let original: Vuelo?
 
     @State private var vuelo: Vuelo
     @State private var precio = DatosPrecio()                     // lo que costó (va a Gastos)
@@ -28,6 +30,7 @@ struct FormularioVuelo: View {
     init(escapada: Escapada, existente: Vuelo?, esBorrador: Bool = false) {
         self.escapada = escapada
         self.esNuevo = (existente == nil) || esBorrador
+        self.original = esBorrador ? nil : existente
         if let existente = existente {
             _vuelo = State(initialValue: existente)
         } else {
@@ -389,7 +392,7 @@ struct FormularioVuelo: View {
         v.ciudadOrigen = v.ciudadOrigen.recortado
         v.ciudadDestino = v.ciudadDestino.recortado
         v.asiento = v.asiento.recortado
-        almacen.guardar(v, en: .vuelos)
+        almacen.guardar(v, en: .vuelos, antes: original)
         // El precio va a Gastos como un gasto enlazado al vuelo.
         GastoDeReserva.guardar(
             precio, reservaId: v.id, escapadaId: escapada.id,
@@ -419,6 +422,8 @@ struct FormularioTren: View {
 
     let escapada: Escapada
     private let esNuevo: Bool
+    /// Cómo estaba al abrir el formulario: al guardar solo se manda lo que ha cambiado.
+    private let original: TrenViaje?
 
     @State private var tren: TrenViaje
     @State private var precio = DatosPrecio()               // lo que costó (va a Gastos)
@@ -428,8 +433,10 @@ struct FormularioTren: View {
     init(escapada: Escapada, existente: TrenViaje?, esBorrador: Bool = false) {
         self.escapada = escapada
         self.esNuevo = (existente == nil) || esBorrador
+        self.original = esBorrador ? nil : existente
         if let existente = existente {
-            _tren = State(initialValue: existente)
+            // Ya guardado: sus horas, con el reloj de allí (en un viaje sin zona, igual que siempre).
+            _tren = State(initialValue: esBorrador ? existente : escapada.enReloj(existente))
         } else {
             var nuevo = TrenViaje()
             nuevo.escapadaId = escapada.id
@@ -464,9 +471,13 @@ struct FormularioTren: View {
                         .autocorrectionDisabled()
                 }
 
-                Section("Horarios") {
+                Section {
                     DatePicker("Salida", selection: $tren.fechaHoraSalida)
                     DatePicker("Llegada", selection: $tren.fechaHoraLlegada)
+                } header: {
+                    Text("Horarios")
+                } footer: {
+                    if let nota = escapada.notaHoraDestino { Text(nota) }
                 }
 
                 SeccionPrecioReserva(datos: $precio, escapada: escapada)
@@ -518,13 +529,13 @@ struct FormularioTren: View {
     }
 
     private func guardar() {
-        var t = tren
+        var t = escapada.deReloj(tren)          // las horas del formulario, como instantes de allí
         t.escapadaId = escapada.id
         t.estacionOrigen = t.estacionOrigen.recortado
         t.estacionDestino = t.estacionDestino.recortado
         t.localizador = t.localizador.recortado.uppercased()
         t.urlReserva = t.urlReserva.recortado
-        almacen.guardar(t, en: .trenes)
+        almacen.guardar(t, en: .trenes, antes: original)
         GastoDeReserva.guardar(
             precio, reservaId: t.id, escapadaId: escapada.id,
             concepto: "Tren \(t.estacionOrigen) → \(t.estacionDestino)",
@@ -544,6 +555,8 @@ struct FormularioAlojamiento: View {
 
     let escapada: Escapada
     private let esNuevo: Bool
+    /// Cómo estaba al abrir el formulario: al guardar solo se manda lo que ha cambiado.
+    private let original: Alojamiento?
 
     @State private var alojamiento: Alojamiento
     @State private var precio = DatosPrecio()               // lo que costó (va a Gastos)
@@ -551,8 +564,10 @@ struct FormularioAlojamiento: View {
     init(escapada: Escapada, existente: Alojamiento?, esBorrador: Bool = false) {
         self.escapada = escapada
         self.esNuevo = (existente == nil) || esBorrador
+        self.original = esBorrador ? nil : existente
         if let existente = existente {
-            _alojamiento = State(initialValue: existente)
+            // Ya guardado: sus horas, con el reloj de allí (en un viaje sin zona, igual que siempre).
+            _alojamiento = State(initialValue: esBorrador ? existente : escapada.enReloj(existente))
         } else {
             var nuevo = Alojamiento()
             nuevo.escapadaId = escapada.id
@@ -574,9 +589,13 @@ struct FormularioAlojamiento: View {
                     TextField("Dirección exacta o zona", text: $alojamiento.direccion)
                 }
 
-                Section("Fechas y horas") {
+                Section {
                     DatePicker("Entrada (check-in)", selection: $alojamiento.entrada)
                     DatePicker("Salida (check-out)", selection: $alojamiento.salida)
+                } header: {
+                    Text("Fechas y horas")
+                } footer: {
+                    if let nota = escapada.notaHoraDestino { Text(nota) }
                 }
 
                 Section("Reserva") {
@@ -612,13 +631,13 @@ struct FormularioAlojamiento: View {
     }
 
     private func guardar() {
-        var a = alojamiento
+        var a = escapada.deReloj(alojamiento)   // las horas del formulario, como instantes de allí
         a.escapadaId = escapada.id
         a.nombre = a.nombre.recortado
         a.direccion = a.direccion.recortado
         a.codigoReserva = a.codigoReserva.recortado.uppercased()
         a.urlReserva = a.urlReserva.recortado
-        almacen.guardar(a, en: .alojamientos)
+        almacen.guardar(a, en: .alojamientos, antes: original)
         GastoDeReserva.guardar(
             precio, reservaId: a.id, escapadaId: escapada.id,
             concepto: a.nombre.isEmpty ? "Alojamiento" : a.nombre,

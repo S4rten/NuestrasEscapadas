@@ -307,9 +307,11 @@ extension Almacen {
     /// Da acceso al espacio abierto a tus otros dispositivos, como tú (mismo miId), si aún
     /// no lo tienen. Así entran aunque el espacio esté cerrado. Solo con los accesos ya
     /// leídos de la nube (para no repetir ni pisar nada).
+    /// En una empresa solo lo hace un gestor (o el admin), como en las reglas: los demás
+    /// dispositivos de un viajero piden permiso para entrar, como siempre.
     func darAccesoA(_ dispositivos: [DispositivoPersonal]) {
         let codigo = codigoActual
-        guard !codigo.isEmpty, nubeConfirmada, !miIdActual.isEmpty, !espacioBorrado else { return }
+        guard !codigo.isEmpty, nubeConfirmada, !miIdActual.isEmpty, !espacioBorrado, soyGestor else { return }
         let base = Firestore.firestore().collection("parejas").document(codigo).collection(Coleccion.accesos.rawValue)
         for d in dispositivos where d.id != miUid && !accesos.contains(where: { $0.id == d.id }) {
             base.document(d.id).setData(["id": d.id, "miId": miIdActual, "nombre": d.nombre, "creadoEn": Date()]) { _ in }

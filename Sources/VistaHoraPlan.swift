@@ -38,7 +38,9 @@ struct FormularioHoraPlan: View {
         self.actividad = actividad
         self.escapada = escapada
         _dia = State(initialValue: min(max(actividad.dia, 1), escapada.totalDias))
-        _hora = State(initialValue: actividad.hora ?? Date().conHora(10))
+        // En un viaje con zona, el selector enseña la hora de allí (ZonaHoraria.swift).
+        let horaDeAlli: Date? = actividad.hora.map { escapada.horaParaSelector($0) }
+        _hora = State(initialValue: horaDeAlli ?? Date().conHora(10))
         _todoElDia = State(initialValue: actividad.todoElDia)
         let original = LugarElegido(actividad: actividad)
         self.ubicacionOriginal = original
@@ -48,8 +50,8 @@ struct FormularioHoraPlan: View {
         _contacto = State(initialValue: actividad.contacto)
         _notas = State(initialValue: actividad.notas)
         _conFin = State(initialValue: actividad.horaFin != nil)
-        _horaFin = State(initialValue: actividad.horaFin
-                         ?? (actividad.hora ?? Date().conHora(10)).addingTimeInterval(3600))
+        let finDeAlli: Date? = actividad.horaFin.map { escapada.horaParaSelector($0) }
+        _horaFin = State(initialValue: finDeAlli ?? (horaDeAlli ?? Date().conHora(10)).addingTimeInterval(3600))
     }
 
     var body: some View {
@@ -59,7 +61,7 @@ struct FormularioHoraPlan: View {
                     Text(actividad.nombreSitio)
                         .font(.headline)
                     if let h = actividad.hora, !actividad.todoElDia {
-                        Text("Ahora: a las \(h.formatted(date: .omitted, time: .shortened))")
+                        Text("Ahora: a las \(escapada.textoHora(h))")
                             .font(.caption)
                             .foregroundStyle(Tema.tintaSuave)
                     } else if !actividad.todoElDia {
@@ -147,7 +149,7 @@ struct FormularioHoraPlan: View {
                     Section("Ese día ya tenéis") {
                         ForEach(otros) { e in
                             HStack(spacing: 10) {
-                                Text(e.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—")
+                                Text(e.textoHora ?? "—")
                                     .font(.caption.bold().monospacedDigit())
                                     .foregroundStyle(Color.accentColor)
                                     .frame(width: 48, alignment: .leading)
@@ -230,8 +232,8 @@ struct FormularioHoraPlan: View {
         if notas.recortado != actividad.notas { c["notas"] = notas.recortado }
         // La hora de fin, en el día elegido (sin hora fija o «todo el día», sin fin).
         if !todoElDia && conHora && conFin {
-            let fin = escapada.fechaParaDia(dia).combinando(horaDe: horaFin)
-            let inicio = escapada.fechaParaDia(dia).combinando(horaDe: hora)
+            let fin = escapada.fecha(delDia: dia, reloj: horaFin)
+            let inicio = escapada.fecha(delDia: dia, reloj: hora)
             if fin > inicio { c["horaFin"] = fin } else { c["horaFin"] = NSNull() }
         } else if actividad.horaFin != nil {
             c["horaFin"] = NSNull()
@@ -248,7 +250,7 @@ struct FormularioHoraPlan: View {
             campos["hora"] = NSNull()
         } else if conHora {
             campos["todoElDia"] = false
-            campos["hora"] = escapada.fechaParaDia(dia).combinando(horaDe: hora)
+            campos["hora"] = escapada.fecha(delDia: dia, reloj: hora)
         } else {
             campos["todoElDia"] = false
             campos["hora"] = NSNull()

@@ -99,13 +99,16 @@ private struct TransporteRevision {
     let hoja: HojaDetalle
 }
 
-/// Un plan o una entrada con hora fija.
+/// Un plan o una entrada con hora fija (hora «de reloj»: en un viaje con zona, la de allí
+/// puesta en el reloj del iPhone, como las de los vuelos y trenes de la revisión).
 private struct ElementoConHora {
     let id: String
     let nombre: String
     let hora: Date
     let dia: Int
     let hoja: HojaDetalle
+
+    var textoHora: String { hora.formatted(date: .omitted, time: .shortened) }
 }
 
 /// "45 min", "1 h 20 min", "9 h".
@@ -142,9 +145,20 @@ extension Almacen {
 
         let vuelos = vuelosDe(e.id)
         let trenes = trenesDe(e.id)
-        let alojamientos = alojamientosDe(e.id)
         let actividades = actividadesDe(e.id)
-        let entradas = capacidades.entradas ? entradasDe(e.id) : []     // Capacidades.swift
+        // Todo se repasa con horas «de reloj» (como se ven): en un viaje con zona, los
+        // alojamientos y las entradas van en copias con la hora de allí (ZonaHoraria.swift), y
+        // sus formularios se abren con la reserva tal como está guardada.
+        let alojamientosGuardados = alojamientosDe(e.id)
+        let entradasGuardadas = capacidades.entradas ? entradasDe(e.id) : []     // Capacidades.swift
+        let alojamientos = alojamientosGuardados.map { e.enReloj($0) }
+        let entradas = entradasGuardadas.map { e.enReloj($0) }
+        func hojaAloj(_ h: Alojamiento) -> HojaDetalle {
+            .alojamiento(alojamientosGuardados.first { $0.id == h.id } ?? h)
+        }
+        func hojaEntrada(_ en: Entrada) -> HojaDetalle {
+            .entrada(entradasGuardadas.first { $0.id == en.id } ?? en)
+        }
 
         // ------------------------------------------------------------------
         // Vuelos y trenes
@@ -175,8 +189,9 @@ extension Almacen {
                 trayecto: t.trayecto,
                 origen: t.estacionOrigen.uppercased(),
                 destino: t.estacionDestino.uppercased(),
-                salida: t.fechaHoraSalida,
-                llegada: t.fechaHoraLlegada,
+                // De reloj, como los vuelos: en un viaje con zona, la hora de allí.
+                salida: e.horaParaSelector(t.fechaHoraSalida),
+                llegada: e.horaParaSelector(t.fechaHoraLlegada),
                 salidaReal: t.fechaHoraSalida,
                 llegadaReal: t.fechaHoraLlegada,
                 hoja: .tren(t)
@@ -304,7 +319,7 @@ extension Almacen {
                     if noches > 0 {
                         punto("solape-\(a.id)-\(b.id)", .importante, "🛏️", "Dos alojamientos a la vez",
                               "\(nombreAloj(a)) y \(nombreAloj(b)) coinciden \(noches == 1 ? "la noche del \(dia(desde))" : "\(noches) noches desde el \(dia(desde))"). ¿Es a propósito o sobra una reserva?",
-                              AccionRevision(titulo: "Ver \(nombreAloj(b))", hoja: .alojamiento(b)))
+                              AccionRevision(titulo: "Ver \(nombreAloj(b))", hoja: hojaAloj(b)))
                     }
                 }
             }
@@ -314,11 +329,11 @@ extension Almacen {
             if h.salida <= h.entrada {
                 punto("alojhoras-\(h.id)", .importante, "🛏️", "Revisad las fechas de \(nombreAloj(h))",
                       "La salida (\(dia(h.salida))) es antes que la entrada (\(dia(h.entrada))).",
-                      AccionRevision(titulo: "Revisar", hoja: .alojamiento(h)))
+                      AccionRevision(titulo: "Revisar", hoja: hojaAloj(h)))
             } else if h.entrada.inicioDelDia < inicio.sumando(dias: -1) || h.salida.inicioDelDia > finExclusivo {
                 punto("alojfuera-\(h.id)", .revisar, "📅", "\(nombreAloj(h)) no cuadra con las fechas",
                       "Es del \(dia(h.entrada)) al \(dia(h.salida)) y el viaje, del \(dia(inicio)) al \(dia(ultimoDia)).",
-                      AccionRevision(titulo: "Revisar", hoja: .alojamiento(h)))
+                      AccionRevision(titulo: "Revisar", hoja: hojaAloj(h)))
             }
 
             // Llegada: el último trayecto que llega el día de la entrada.
@@ -350,17 +365,19 @@ extension Almacen {
         // ------------------------------------------------------------------
         // Planes y entradas con hora
         // ------------------------------------------------------------------
+        // Con la hora de reloj (la de allí en un viaje con zona), como los vuelos y los trenes:
+        // así un plan a las 7:00 de allí no sale «antes de que lleguéis» por mirarlo con otra hora.
         var conHora: [ElementoConHora] = []
         for a in actividades where !a.todoElDia && !a.completada {
             guard let h = a.hora else { continue }
             conHora.append(ElementoConHora(id: a.id, nombre: a.nombreSitio,
-                                           hora: e.fechaParaDia(a.dia).combinando(horaDe: h),
+                                           hora: e.fechaParaDia(a.dia).combinando(horaDe: e.horaParaSelector(h)),
                                            dia: a.dia, hoja: .horaPlan(a)))
         }
         for en in entradas where en.conFecha && en.conHora {
             guard let d = e.diaDelViaje(para: en.fecha) else { continue }
             if actividades.contains(where: { $0.dia == d && Entrada.mismoSitio($0.nombreSitio, en.nombre) }) { continue }
-            conHora.append(ElementoConHora(id: en.id, nombre: en.nombreVisible, hora: en.fecha, dia: d, hoja: .entrada(en)))
+            conHora.append(ElementoConHora(id: en.id, nombre: en.nombreVisible, hora: en.fecha, dia: d, hoja: hojaEntrada(en)))
         }
 
         // Choques con vuelos y trenes (un aviso por plan como mucho).
@@ -402,7 +419,7 @@ extension Almacen {
                 if minutos < 30 && !Entrada.mismoSitio(a.nombre, b.nombre) {
                     aLaVez += 1
                     punto("vez-\(a.id)-\(b.id)", .revisar, "🔀", "Dos planes casi a la vez",
-                          "Día \(d): «\(a.nombre)» a las \(hora(a.hora)) y «\(b.nombre)» a las \(hora(b.hora)).",
+                          "Día \(d): «\(a.nombre)» a las \(a.textoHora) y «\(b.nombre)» a las \(b.textoHora).",
                           AccionRevision(titulo: "Cambiar la hora", hoja: b.hoja))
                 }
             }
@@ -428,13 +445,14 @@ extension Almacen {
                       AccionRevision(titulo: "Cambiar de día", hoja: .horaPlan(a)))
             case .abierto(let tramos):
                 guard let hp = a.hora, !a.todoElDia else { break }
-                let c = cal.dateComponents([.hour, .minute], from: hp)
+                // La hora de reloj del plan (la de allí en un viaje con zona).
+                let c = cal.dateComponents([.hour, .minute], from: e.horaParaSelector(hp))
                 let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
                 let abierto = tramos.contains { $0.contains(m) || $0.contains(m + 1440) }
                 if !abierto {
                     horariosMal += 1
                     punto("horario-\(a.id)-\(m)", .importante, "🚪", "«\(a.nombreSitio)» a esa hora está cerrado",
-                          "Día \(a.dia) a las \(hora(hp)): \(HorarioOSM.textoAbierto(tramos).lowercased()) (según OpenStreetMap).",
+                          "Día \(a.dia) a las \(e.textoHora(hp)): \(HorarioOSM.textoAbierto(tramos).lowercased()) (según OpenStreetMap).",
                           AccionRevision(titulo: "Cambiar la hora", hoja: .horaPlan(a)))
                 }
             case .desconocido:
@@ -477,7 +495,7 @@ extension Almacen {
                 let fecha = e.fechaParaDia(a.dia)
                 guard let sol = Sol.delDia(fecha, lat: lat, lon: lon) else { continue }
                 let puesta = sol.puesta.mismaHoraDeReloj(de: zona, a: .current)
-                let horaPlan = fecha.combinando(horaDe: hp)
+                let horaPlan = fecha.combinando(horaDe: e.horaParaSelector(hp))
                 if horaPlan.timeIntervalSince(puesta) > 20 * 60 {
                     punto("noche-\(a.id)", .info, "🌙", "«\(a.nombreSitio)» será de noche",
                           "Día \(a.dia) a las \(hora(horaPlan)), y anochece a las \(hora(puesta)). Si es al aire libre, igual conviene antes.",
@@ -518,11 +536,11 @@ extension Almacen {
             if !en.conFecha {
                 punto("entradasindia-\(en.id)", .info, en.tipoEntrada.emoji, "«\(en.nombreVisible)» no tiene día",
                       "Ponedle día (y hora si la tiene) para que salga en el Plan y os avise antes.",
-                      AccionRevision(titulo: "Ponerle día", hoja: .entrada(en)))
+                      AccionRevision(titulo: "Ponerle día", hoja: hojaEntrada(en)))
             } else if e.diaDelViaje(para: en.fecha) == nil {
                 punto("entradafuera-\(en.id)", .importante, en.tipoEntrada.emoji, "«\(en.nombreVisible)» es fuera del viaje",
                       "La entrada es del \(dia(en.fecha)) y el viaje, del \(dia(inicio)) al \(dia(ultimoDia)).",
-                      AccionRevision(titulo: "Revisar", hoja: .entrada(en)))
+                      AccionRevision(titulo: "Revisar", hoja: hojaEntrada(en)))
             }
         }
 

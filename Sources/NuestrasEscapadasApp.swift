@@ -73,10 +73,14 @@ struct RaizView: View {
                     // Al cambiar de espacio (Espacios.swift) todo empieza de cero: pestañas,
                     // pantallas abiertas y hojas.
                     .id(sesion.codigo)
-                    // «Plan borrado · Deshacer» (AvisoDeshacer.swift), encima de las pestañas.
+                    // «Plan borrado · Deshacer» (AvisoDeshacer.swift), encima de las pestañas,
+                    // y encima de él «No se pudo guardar…» si la nube rechaza algo (FallosNube.swift).
                     .overlay(alignment: .bottom) {
-                        AvisoDeshacer()
-                            .padding(.bottom, 58)
+                        VStack(spacing: 8) {
+                            AvisoFalloNube()
+                            AvisoDeshacer()
+                        }
+                        .padding(.bottom, 58)
                     }
                     // «El admin ha borrado este espacio» (AdminEspacio.swift).
                     .avisoEspacioBorrado()
@@ -182,6 +186,11 @@ struct RaizView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             almacen.comprobarDia()
+        }
+        // Cierres inesperados (RegistroCierres.swift): al abrir se mira si la última vez se
+        // cerró sola, y se apunta cuándo está la app en primer plano.
+        .onChange(of: fase, initial: true) { _, nueva in
+            RegistroCierres.compartido.cambioDeFase(nueva)
         }
         // Tus espacios en todos tus dispositivos (SincroEspacios.swift): se escucha tu lista
         // personal y lo que añades o quitas aquí se apunta en ella.

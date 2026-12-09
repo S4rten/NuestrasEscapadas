@@ -260,7 +260,8 @@ extension Almacen {
 
     /// Noches de un gasto de alojamiento: las de su reserva o, si no tiene, las del viaje.
     func noches(de g: Gasto, en e: Escapada) -> Int {
-        if let a = alojamientos.first(where: { $0.id == g.reservaId }) {
+        if let guardado = alojamientos.first(where: { $0.id == g.reservaId }) {
+            let a = e.enReloj(guardado)         // los días de allí (viaje con zona)
             let d = Calendar.current.dateComponents([.day], from: a.entrada.inicioDelDia, to: a.salida.inicioDelDia).day ?? 1
             return max(1, d)
         }

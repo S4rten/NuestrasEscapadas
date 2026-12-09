@@ -80,6 +80,105 @@ extension Vuelo {
 }
 
 // ============================================================================
+// HORA DE LOS PLANES DE UN VIAJE (Escapada.zonaHoraria, Modelos.swift)
+// ============================================================================
+
+extension Almacen {
+    /// Al poner o cambiar la zona de un viaje: sus planes y sus reservas conservan la hora de
+    /// reloj (un plan a las 10:00 sigue a las 10:00, ahora de la zona nueva). Los vuelos no:
+    /// van con la zona de cada aeropuerto.
+    func moverHorasDelViaje(de escapadaId: String, desde vieja: TimeZone, a nueva: TimeZone) {
+        guard vieja.identifier != nueva.identifier else { return }
+        func mover(_ d: Date) -> Date { d.mismaHoraDeReloj(de: vieja, a: nueva) }
+        for a in actividadesDe(escapadaId) {
+            var campos: [String: Any] = [:]
+            if let h = a.hora { campos["hora"] = mover(h) }
+            if let f = a.horaFin { campos["horaFin"] = mover(f) }
+            if !campos.isEmpty { actualizar(a.id, en: .actividades, campos: campos) }
+        }
+        for t in trenesDe(escapadaId) {
+            actualizar(t.id, en: .trenes, campos: ["fechaHoraSalida": mover(t.fechaHoraSalida),
+                                                    "fechaHoraLlegada": mover(t.fechaHoraLlegada)])
+        }
+        for h in alojamientosDe(escapadaId) {
+            actualizar(h.id, en: .alojamientos, campos: ["entrada": mover(h.entrada), "salida": mover(h.salida)])
+        }
+        for en in entradasDe(escapadaId) {
+            actualizar(en.id, en: .entradas, campos: ["fecha": mover(en.fecha)])
+        }
+        for c in cochesDe(escapadaId) {
+            actualizar(c.id, en: .coches, campos: ["recogida": mover(c.recogida), "devolucion": mover(c.devolucion)])
+        }
+    }
+}
+
+// ============================================================================
+// RESERVAS DE UN VIAJE CON ZONA (trenes, alojamientos, entradas y coche)
+// Sus horas son las de allí, como las de los planes: el tren de las 10:00 sale a las
+// 10:00 del destino. Los vuelos no entran aquí: van con la zona de cada aeropuerto.
+// `enReloj` da una copia con las horas en el reloj del iPhone (la misma hora de reloj que
+// allí) para los formularios, las tarjetas y las cuentas de días; `deReloj` la deshace al
+// guardar. NUNCA se guarda una copia `enReloj` tal cual, ni se usa para los avisos o el
+// calendario (esos van con el instante de verdad). En un viaje sin zona no cambian nada.
+// ============================================================================
+
+extension Escapada {
+    func enReloj(_ t: TrenViaje) -> TrenViaje {
+        var c = t
+        c.fechaHoraSalida = horaParaSelector(t.fechaHoraSalida)
+        c.fechaHoraLlegada = horaParaSelector(t.fechaHoraLlegada)
+        return c
+    }
+
+    func deReloj(_ t: TrenViaje) -> TrenViaje {
+        var c = t
+        c.fechaHoraSalida = horaDeSelector(t.fechaHoraSalida)
+        c.fechaHoraLlegada = horaDeSelector(t.fechaHoraLlegada)
+        return c
+    }
+
+    func enReloj(_ a: Alojamiento) -> Alojamiento {
+        var c = a
+        c.entrada = horaParaSelector(a.entrada)
+        c.salida = horaParaSelector(a.salida)
+        return c
+    }
+
+    func deReloj(_ a: Alojamiento) -> Alojamiento {
+        var c = a
+        c.entrada = horaDeSelector(a.entrada)
+        c.salida = horaDeSelector(a.salida)
+        return c
+    }
+
+    func enReloj(_ e: Entrada) -> Entrada {
+        var c = e
+        c.fecha = horaParaSelector(e.fecha)
+        return c
+    }
+
+    func deReloj(_ e: Entrada) -> Entrada {
+        var c = e
+        c.fecha = horaDeSelector(e.fecha)
+        return c
+    }
+
+    func enReloj(_ coche: CocheAlquiler) -> CocheAlquiler {
+        var c = coche
+        c.recogida = horaParaSelector(coche.recogida)
+        c.devolucion = horaParaSelector(coche.devolucion)
+        return c
+    }
+
+    func deReloj(_ coche: CocheAlquiler) -> CocheAlquiler {
+        var c = coche
+        c.recogida = horaDeSelector(coche.recogida)
+        c.devolucion = horaDeSelector(coche.devolucion)
+        return c
+    }
+}
+
+// ============================================================================
 // ZONA DE CADA DESTINO (por coordenadas, guardada en el iPhone)
 // ============================================================================
 

@@ -127,7 +127,7 @@ enum GastoDeReserva {
            abs(antes.importe - g.importe) > 0.005 || antes.pagadoPorId != g.pagadoPorId || antes.unidades != g.unidades {
             g.aprobacion = AprobacionGasto.pendiente.rawValue
         }
-        almacen.guardar(g, en: .gastos)
+        almacen.guardar(g, en: .gastos, antes: existente)
     }
 }
 

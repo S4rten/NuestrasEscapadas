@@ -231,7 +231,7 @@ struct PlanSecciones: View {
         let colorPunto: Color = evento.completada ? Tema.salvia
             : (evento.todoElDia ? Tema.ambar : (evento.actividadId == nil ? Tema.marino : Tema.coral))
         return HStack(alignment: .top, spacing: MedidasLinea.separacion) {
-            Text(evento.todoElDia ? "Todo\nel día" : (evento.hora.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—"))
+            Text(evento.todoElDia ? "Todo\nel día" : (evento.textoHora ?? "—"))
                 .font(evento.todoElDia ? Font.caption2.bold() : Font.cifra(.subheadline))
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
@@ -286,7 +286,8 @@ struct PlanSecciones: View {
                 }
                 // Horario de apertura de ese día (OpenStreetMap), si el plan está en el mapa.
                 if let a = plan, a.latitud != nil {
-                    FilaHorarioPlan(actividad: a, fecha: escapada.fechaParaDia(diaActivo), pais: escapada.paisCodigo.uppercased())
+                    FilaHorarioPlan(actividad: a, fecha: escapada.fechaParaDia(diaActivo), pais: escapada.paisCodigo.uppercased(),
+                                    zona: escapada.zona)
                 }
                 if evento.enlace != nil || evento.ruta != nil {
                     HStack(spacing: 6) {

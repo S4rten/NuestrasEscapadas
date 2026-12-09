@@ -200,7 +200,8 @@ extension PlanSecciones {
         actividad.nombreSitio = sitio
         actividad.urlSitio = url.recortado
         actividad.todoElDia = todoElDia
-        actividad.hora = (conHora && !todoElDia) ? escapada.fechaParaDia(diaActivo).combinando(horaDe: hora) : nil
+        // La hora del selector es la del destino en un viaje con zona (ZonaHoraria.swift).
+        actividad.hora = (conHora && !todoElDia) ? escapada.fecha(delDia: diaActivo, reloj: hora) : nil
         actividad.ambiente = ambiente
         if let lugar = ubicacionElegida {
             // Sitio exacto elegido en el mapa: ya no hace falta buscarlo por el nombre.
@@ -211,14 +212,13 @@ extension PlanSecciones {
         }
         if almacen.capacidades.agendaReuniones {
             // Reunión o cita: siempre con hora (salvo «todo el día»), con quién y notas.
-            let fecha = escapada.fechaParaDia(diaActivo)
             actividad.esReunion = esReunion
             actividad.contacto = contacto.recortado
             actividad.notas = notas.recortado
             let conHoras = !todoElDia && !enVariosDias          // varios días = «todo el día»
-            actividad.hora = conHoras ? fecha.combinando(horaDe: inicioReunion) : nil
+            actividad.hora = conHoras ? escapada.fecha(delDia: diaActivo, reloj: inicioReunion) : nil
             if conHoras && conFin, let h = actividad.hora {
-                let fin = fecha.combinando(horaDe: finReunion)
+                let fin = escapada.fecha(delDia: diaActivo, reloj: finReunion)
                 actividad.horaFin = fin > h ? fin : nil
             }
             // «Junta con el cliente» no es un sitio: sin lugar elegido, no se busca en el mapa.

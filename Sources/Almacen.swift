@@ -295,6 +295,10 @@ final class Almacen {
     /// Fotos de retos que ya no están en la nube (se borraron para liberar espacio,
     /// tras guardarlas en una copia): así no se quedan «cargando» para siempre.
     private(set) var fotosSinDatos: Set<String> = []
+    /// Los últimos cambios que la nube no ha aceptado (FallosNube.swift; el más reciente primero).
+    private(set) var fallos: [FalloNube] = []
+    /// El fallo que se está enseñando en el aviso de abajo (nil si ninguno).
+    private(set) var falloVisible: FalloNube? = nil
     private(set) var miembros: [Miembro] = []
     private(set) var estado: EstadoNube = .desconectado
     private(set) var escapadasCargadas = false
@@ -520,6 +524,7 @@ final class Almacen {
         listeners.removeAll()
         codigo = ""
         ultimoBorrado = nil
+        falloVisible = nil
         for t in Almacen.tabla { t.vaciar(self) }
         documentosIlegibles = [:]
         solicitudes = []
@@ -581,6 +586,9 @@ final class Almacen {
         let poner: @MainActor (Almacen, Any) -> Bool
         /// Lo que hace falta para volver a crear ese documento tal cual (para «Deshacer»).
         let copia: @MainActor (Almacen, String) -> (@MainActor (Almacen) -> Void)?
+        /// Ese documento tal como está ahora en la app, como se guardaría en la nube (para
+        /// mandar solo lo que cambia al editar). nil si no está.
+        let codificado: @MainActor (Almacen, String) -> [String: Any]?
     }
 
     /// Solo para las pruebas: pone los datos de una colección como si hubieran llegado de la nube.
@@ -614,13 +622,28 @@ final class Almacen {
             },
             copia: { a, id in
                 guard let guardado = a[keyPath: lista].first(where: { $0.id == id }) else { return nil }
-                return { almacen in almacen.guardar(guardado, en: coleccion, anotar: false) }
+                // Entero: lo borrado se vuelve a crear tal cual (aunque la app aún lo tenga en la lista).
+                return { almacen in almacen.guardar(guardado, en: coleccion, anotar: false, completo: true) }
+            },
+            codificado: { a, id in
+                guard let actual = a[keyPath: lista].first(where: { $0.id == id }) else { return nil }
+                return try? Firestore.Encoder().encode(actual)
             }
         )
     }
 
+    /// La tabla ya hecha (se construye una sola vez, la primera vez que se pide).
+    private static var tablaHecha: [EntradaTabla]? = nil
+
     /// Todas las colecciones con lista, en el orden en que se escuchan.
-    static var tabla: [EntradaTabla] { [
+    static var tabla: [EntradaTabla] {
+        if let hecha = tablaHecha { return hecha }
+        let nueva = construirTabla()
+        tablaHecha = nueva
+        return nueva
+    }
+
+    private static func construirTabla() -> [EntradaTabla] { [
         entrada(.escapadas, \Almacen.escapadas),
         entrada(.vuelos, \Almacen.vuelos, escapada: \Vuelo.escapadaId),
         entrada(.trenes, \Almacen.trenes, escapada: \TrenViaje.escapadaId),
@@ -812,16 +835,48 @@ final class Almacen {
             .collection(coleccion.rawValue).document(id)
     }
 
+    /// Un cambio que la nube no ha aceptado: sale en un aviso abajo y queda en Diagnóstico
+    /// (FallosNube.swift). Ya no se pone en `estado`: ahí lo tapaba el siguiente dato que llegaba.
     func registrarFallo(_ error: Error, _ accion: String) {
-        estado = .error("No se pudo \(accion): \(error.localizedDescription)")
+        let fallo = FalloNube(accion: accion, error: error)
+        var lista = fallos
+        lista.insert(fallo, at: 0)
+        fallos = Array(lista.prefix(20))
+        falloVisible = fallo
     }
 
-    /// Crea o reemplaza un documento completo (solo para elementos nuevos o formularios completos).
-    /// Si es nuevo, se apunta en "Actividad reciente" (salvo `anotar: false`).
-    func guardar<T: Encodable & Identifiable>(_ valor: T, en coleccion: Coleccion, anotar: Bool = true) where T.ID == String {
+    /// Se cierra el aviso del fallo (pasado el tiempo o al tocar la ✕).
+    func olvidarFalloVisible(_ id: UUID) {
+        if falloVisible?.id == id { falloVisible = nil }
+    }
+
+    /// Crea o cambia un documento. Si es nuevo, se apunta en "Actividad reciente" (salvo `anotar: false`).
+    ///  · Nuevo (o `completo`, para volver a crear algo tal cual): se guarda entero.
+    ///  · Ya existe: solo se mandan los campos que han cambiado respecto a `antes` (cómo estaba
+    ///    al abrir el formulario) o, si no se pasa, respecto a lo que hay ahora en la app.
+    ///    Así no se pierden los cambios que otra persona haga a la vez en otros campos, ni
+    ///    los campos que este iPhone no conoce (de una versión más nueva de la app o de la web).
+    func guardar<T: Encodable & Identifiable>(_ valor: T, en coleccion: Coleccion, anotar: Bool = true,
+                                              antes: T? = nil, completo: Bool = false) where T.ID == String {
         guard !codigo.isEmpty else { return }
-        if anotar && !existe(valor.id, en: coleccion), let n = Almacen.describir(valor) {
+        let yaExiste = existe(valor.id, en: coleccion)
+        if anotar && !yaExiste, let n = Almacen.describir(valor) {
             anotarNovedad(icono: n.icono, texto: n.texto, escapadaId: n.escapadaId)
+        }
+        if yaExiste && !completo, let despues = try? Firestore.Encoder().encode(valor),
+           let base = antes.flatMap({ try? Firestore.Encoder().encode($0) }) ?? codificado(valor.id, en: coleccion) {
+            let cambios = Almacen.camposCambiados(antes: base, despues: despues)
+            guard !cambios.poner.isEmpty || !cambios.quitar.isEmpty else { return }      // nada que guardar
+            var campos: [AnyHashable: Any] = [:]
+            for (clave, nuevo) in cambios.poner { campos[FieldPath([clave])] = nuevo }
+            for clave in cambios.quitar { campos[FieldPath([clave])] = FieldValue.delete() }
+            // updateData (no setData): si mientras tanto otra persona lo ha borrado, no lo resucita.
+            referencia(coleccion, valor.id).updateData(campos) { [weak self] error in
+                if let error = error {
+                    Task { @MainActor in self?.registrarFallo(error, "guardar") }
+                }
+            }
+            return
         }
         do {
             try referencia(coleccion, valor.id).setData(from: valor, merge: false) { [weak self] error in
@@ -832,6 +887,30 @@ final class Almacen {
         } catch {
             registrarFallo(error, "guardar")
         }
+    }
+
+    /// Lo que hay ahora en la app de ese documento, tal como se guardaría en la nube (nil si no está).
+    func codificado(_ id: String, en coleccion: Coleccion) -> [String: Any]? {
+        Almacen.tabla.first { $0.coleccion == coleccion }?.codificado(self, id)
+    }
+
+    /// Los campos que hay que mandar para pasar de `antes` a `despues`: los nuevos o
+    /// cambiados (`poner`) y los que ya no están (`quitar`). Un mapa (votos, presupuesto por
+    /// categorías…) que cambia se manda entero.
+    nonisolated static func camposCambiados(antes: [String: Any], despues: [String: Any]) -> (poner: [String: Any], quitar: [String]) {
+        var poner: [String: Any] = [:]
+        for (clave, nuevo) in despues {
+            if let viejo = antes[clave], mismoValor(viejo, nuevo) { continue }
+            poner[clave] = nuevo
+        }
+        let quitar = antes.keys.filter { despues[$0] == nil }.sorted()
+        return (poner, quitar)
+    }
+
+    /// ¿Son el mismo valor de Firestore? (textos, números, fechas, listas, mapas, datos…)
+    nonisolated static func mismoValor(_ a: Any, _ b: Any) -> Bool {
+        guard let oa = a as? NSObject, let ob = b as? NSObject else { return false }
+        return oa.isEqual(ob)
     }
 
     /// Cambia solo algunos campos de un documento (no pisa el resto).

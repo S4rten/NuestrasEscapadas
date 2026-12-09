@@ -345,6 +345,8 @@ struct FilaHorarioPlan: View {
     let actividad: Actividad
     let fecha: Date
     let pais: String
+    /// Zona del viaje (Escapada.zona): la hora del plan es la de allí.
+    var zona: TimeZone = .current
 
     var body: some View {
         Group {
@@ -380,7 +382,9 @@ struct FilaHorarioPlan: View {
     /// Si el plan tiene hora y a esa hora está cerrado.
     private func avisoHora(_ tramos: [ClosedRange<Int>]) -> String? {
         guard let hora = actividad.hora, !actividad.todoElDia else { return nil }
-        let c = Calendar.current.dateComponents([.hour, .minute], from: hora)
+        var cal = Calendar.current
+        cal.timeZone = zona
+        let c = cal.dateComponents([.hour, .minute], from: hora)
         let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
         let abierto = tramos.contains { $0.contains(m) || $0.contains(m + 1440) }
         return abierto ? nil : "A esa hora está cerrado (\(HorarioOSM.textoAbierto(tramos).lowercased()))"

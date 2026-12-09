@@ -140,6 +140,9 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         let titulo: String
         let cuerpo: String
         var abrir: String? = nil
+        /// Hora fija de un sitio (planes de un viaje con zona): llega a su hora aunque el
+        /// iPhone cambie de zona. nil: a esa hora del iPhone, esté donde esté (como siempre).
+        var zona: TimeZone? = nil
     }
 
     /// Borra los avisos de la app y vuelve a programarlos con los datos actuales.
@@ -157,10 +160,26 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         guard activo(ClaveAviso.activados) else { return }
 
         let ahora = Date()
-        let lista = construirAvisos(almacen: almacen, miId: miId)
+        let candidatos = construirAvisos(almacen: almacen, miId: miId)
             .filter { $0.fecha > ahora }
             .sorted { $0.fecha < $1.fecha }
-            .prefix(maximo)
+        // iOS guarda como mucho 64 avisos por app (entre todos los espacios). Los de los otros
+        // espacios solo se vuelven a programar al abrirlos, así que este no los echa: usa lo que
+        // dejan libre y, como poco, su parte del tope.
+        let propiosAntes = Set(nuestros)
+        let deOtros: [AvisoPendiente] = pendientes.compactMap { p in
+            guard p.identifier.hasPrefix(prefijo), !propiosAntes.contains(p.identifier),
+                  let espacio = Avisos.espacioDelAviso(p.identifier) else { return nil }
+            let fecha = (p.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? .distantFuture
+            return AvisoPendiente(id: p.identifier, espacio: espacio, fecha: fecha)
+        }
+        let cupo = Avisos.cupo(maximo: maximo, otros: deOtros.count,
+                               espacios: Set(deOtros.map(\.espacio)).count + 1)
+        let lista = candidatos.prefix(cupo)
+        // Si con su parte aún no cabe todo, se quitan los más lejanos de los otros espacios
+        // (solo lo que pasa de la parte de cada uno).
+        let sobran = Avisos.otrosQueSobran(deOtros, propios: lista.count, maximo: maximo)
+        if !sobran.isEmpty { centro.removePendingNotificationRequests(withIdentifiers: sobran) }
         // El permiso se pide en el momento justo: cuando ya hay algo que avisar (al crear
         // el primer viaje, plan o fecha especial), no nada más abrir la app.
         guard !lista.isEmpty else {
@@ -177,7 +196,10 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             var info: [String: String] = ["espacio": codigo]
             if let abrir = aviso.abrir { info["abrir"] = abrir }
             contenido.userInfo = info
-            let partes = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: aviso.fecha)
+            var cal = Calendar.current
+            if let zona = aviso.zona { cal.timeZone = zona }
+            var partes = cal.dateComponents([.year, .month, .day, .hour, .minute], from: aviso.fecha)
+            if let zona = aviso.zona { partes.timeZone = zona }      // hora fija de allí
             let disparador = UNCalendarNotificationTrigger(dateMatching: partes, repeats: false)
             let peticion = UNNotificationRequest(identifier: deEspacio + aviso.id, content: contenido, trigger: disparador)
             try? await centro.add(peticion)
@@ -263,13 +285,17 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
             if oculta { continue }
 
             if activo(ClaveAviso.reservas) {
+                // Viaje con zona: las reservas dicen la hora de allí y llegan a su hora aunque el
+                // iPhone cambie de zona (ZonaHoraria.swift). Sin zona, todo como siempre.
+                let zonaViaje = e.zonaSiTiene
                 for v in almacen.vuelosDe(e.id) {
                     let detalle = [v.aerolinea, v.numeroVuelo, v.terminalPuerta].filter { !$0.isEmpty }.joined(separator: " · ")
                     avisos.append(Aviso(
                         id: "vuelo-\(v.id)",
                         fecha: v.fechaHoraSalida.addingTimeInterval(-3 * 3600),
                         titulo: "✈️ Vuelo \(v.origen) → \(v.destino) en 3 h",
-                        cuerpo: "Sale a las \(v.horaSalidaLocal) (hora local).\(detalle.isEmpty ? "" : " \(detalle)")"
+                        cuerpo: "Sale a las \(v.horaSalidaLocal) (hora local).\(detalle.isEmpty ? "" : " \(detalle)")",
+                        zona: zonaViaje
                     ))
                 }
                 for t in almacen.trenesDe(e.id) {
@@ -277,7 +303,8 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                         id: "tren-\(t.id)",
                         fecha: t.fechaHoraSalida.addingTimeInterval(-2 * 3600),
                         titulo: "🚂 Tren a \(t.estacionDestino) en 2 h",
-                        cuerpo: "Sale de \(t.estacionOrigen) a las \(t.fechaHoraSalida.formatted(date: .omitted, time: .shortened)) (\(t.operadora))."
+                        cuerpo: "Sale de \(t.estacionOrigen) a las \(e.textoHora(t.fechaHoraSalida)) (\(t.operadora)).",
+                        zona: zonaViaje
                     ))
                 }
                 for h in almacen.alojamientosDe(e.id) {
@@ -286,43 +313,48 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                         id: "checkin-\(h.id)",
                         fecha: h.entrada.addingTimeInterval(-3600),
                         titulo: "🔑 Check-in en 1 h",
-                        cuerpo: "Entrada en \(nombreAloj) a las \(h.entrada.formatted(date: .omitted, time: .shortened))."
+                        cuerpo: "Entrada en \(nombreAloj) a las \(e.textoHora(h.entrada)).",
+                        zona: zonaViaje
                     ))
                     avisos.append(Aviso(
                         id: "checkout-\(h.id)",
                         fecha: h.salida.addingTimeInterval(-2 * 3600),
                         titulo: "🧳 Check-out en 2 h",
-                        cuerpo: "Hay que dejar \(nombreAloj) a las \(h.salida.formatted(date: .omitted, time: .shortened))."
+                        cuerpo: "Hay que dejar \(nombreAloj) a las \(e.textoHora(h.salida)).",
+                        zona: zonaViaje
                     ))
                 }
                 // Entradas y tours con hora (museos, free tours…): 1 h antes.
                 for en in almacen.entradasDe(e.id) where en.conFecha && en.conHora {
-                    let hora = en.fecha.formatted(date: .omitted, time: .shortened)
+                    let hora = e.textoHora(en.fecha)
                     let donde = en.direccion.isEmpty ? "" : " · \(en.direccion)"
                     avisos.append(Aviso(
                         id: "ticket-\(en.id)",
                         fecha: en.fecha.addingTimeInterval(-3600),
                         titulo: "\(en.tipoEntrada.emoji) \(en.nombreVisible) en 1 h",
-                        cuerpo: "\(en.tipoEntrada.esTour ? "Quedada" : "Entrada") a las \(hora)\(donde)."
+                        cuerpo: "\(en.tipoEntrada.esTour ? "Quedada" : "Entrada") a las \(hora)\(donde).",
+                        zona: zonaViaje
                     ))
                 }
                 // Coche de alquiler (CocheAlquiler.swift): recogerlo (1 h antes) y devolverlo (2 h antes).
                 for c in almacen.cochesDe(e.id) {
-                    let horaR = c.recogida.formatted(date: .omitted, time: .shortened)
-                    let horaD = c.devolucion.formatted(date: .omitted, time: .shortened)
+                    let horaR = e.textoHora(c.recogida)
+                    let horaD = e.textoHora(c.devolucion)
                     let dondeR = c.lugarRecogida.isEmpty ? "" : " en \(c.lugarRecogida)"
                     let dondeD = c.sitioDevolucion.isEmpty ? "" : " en \(c.sitioDevolucion)"
                     avisos.append(Aviso(
                         id: "cocheR-\(c.id)",
                         fecha: c.recogida.addingTimeInterval(-3600),
                         titulo: "🚗 Recoger el coche en 1 h",
-                        cuerpo: "\(c.nombreVisible) a las \(horaR)\(dondeR). Al recogerlo, haced fotos del coche desde la app."
+                        cuerpo: "\(c.nombreVisible) a las \(horaR)\(dondeR). Al recogerlo, haced fotos del coche desde la app.",
+                        zona: zonaViaje
                     ))
                     avisos.append(Aviso(
                         id: "cocheD-\(c.id)",
                         fecha: c.devolucion.addingTimeInterval(-2 * 3600),
                         titulo: "🔑 Devolver el coche en 2 h",
-                        cuerpo: "A las \(horaD)\(dondeD).\(c.politica == .lleno ? " Antes, llenad el depósito." : "") Haced fotos al dejarlo."
+                        cuerpo: "A las \(horaD)\(dondeD).\(c.politica == .lleno ? " Antes, llenad el depósito." : "") Haced fotos al dejarlo.",
+                        zona: zonaViaje
                     ))
                 }
             }
@@ -358,7 +390,8 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
                             id: "plan-\(act.id)",
                             fecha: hora.addingTimeInterval(-30 * 60),
                             titulo: "📍 En 30 min: \(act.nombreSitio)",
-                            cuerpo: "A las \(hora.formatted(date: .omitted, time: .shortened))."
+                            cuerpo: "A las \(e.textoHora(hora)).",
+                            zona: e.zonaHoraria.isEmpty ? nil : e.zona
                         ))
                     }
                 }
@@ -552,6 +585,45 @@ final class Avisos: NSObject, ObservableObject, UNUserNotificationCenterDelegate
         if id.hasPrefix(prefijoEspacio) { return true }
         return !id.hasPrefix(prefijoGeneral + "@")
     }
+
+    // MARK: El tope de 64 avisos, repartido entre espacios
+
+    /// Un aviso ya programado de otro espacio.
+    struct AvisoPendiente: Equatable {
+        let id: String
+        let espacio: String
+        let fecha: Date
+    }
+
+    /// «escapadas.@K7QM-X2PD-9TRW.vuelo-1» → «K7QM-X2PD-9TRW» (nil si no es de un espacio).
+    nonisolated static func espacioDelAviso(_ id: String) -> String? {
+        let inicio = "escapadas.@"
+        guard id.hasPrefix(inicio) else { return nil }
+        let resto = id.dropFirst(inicio.count)
+        guard let punto = resto.firstIndex(of: "."), punto > resto.startIndex else { return nil }
+        return String(resto[resto.startIndex..<punto])
+    }
+
+    /// Cuántos avisos puede programar el espacio abierto: lo que dejan libre los demás,
+    /// pero nunca menos de su parte (el tope repartido entre los espacios con avisos).
+    nonisolated static func cupo(maximo: Int, otros: Int, espacios: Int) -> Int {
+        let parte = maximo / max(1, espacios)
+        return max(0, min(maximo, max(maximo - otros, parte)))
+    }
+
+    /// Avisos de otros espacios que hay que quitar para no pasar del tope: de cada espacio,
+    /// solo los que pasan de su parte, empezando por los más lejanos.
+    nonisolated static func otrosQueSobran(_ otros: [AvisoPendiente], propios: Int, maximo: Int) -> [String] {
+        let exceso = otros.count + propios - maximo
+        guard exceso > 0 else { return [] }
+        let parte = maximo / (Set(otros.map(\.espacio)).count + 1)
+        var quitables: [AvisoPendiente] = []
+        for grupo in Dictionary(grouping: otros, by: \.espacio).values {
+            let ordenados = grupo.sorted { $0.fecha < $1.fecha }
+            if ordenados.count > parte { quitables += ordenados[parte...] }
+        }
+        return quitables.sorted { $0.fecha > $1.fecha }.prefix(exceso).map(\.id)
+    }
 }
 
 extension Almacen {
@@ -562,7 +634,7 @@ extension Almacen {
         var h = Hasher()
         for e in escapadas {
             h.combine("e"); h.combine(e.id); h.combine(e.fechaInicio); h.combine(e.titulo)
-            h.combine(e.esSorpresa); h.combine(e.diasRevelarAntes)
+            h.combine(e.esSorpresa); h.combine(e.diasRevelarAntes); h.combine(e.zonaHoraria)
         }
         for v in vuelos { h.combine("v"); h.combine(v.id); h.combine(v.fechaHoraSalida); h.combine(v.terminalPuerta) }
         for t in trenes { h.combine("t"); h.combine(t.id); h.combine(t.fechaHoraSalida) }

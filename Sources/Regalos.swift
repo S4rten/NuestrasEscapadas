@@ -430,7 +430,7 @@ struct FormularioRegalo: View {
         }
         r.comprado = comprado
         r.notas = notas.recortado
-        almacen.guardar(r, en: .regalos)
+        almacen.guardar(r, en: .regalos, antes: existente)
         dismiss()
     }
 }

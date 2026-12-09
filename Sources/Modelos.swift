@@ -164,6 +164,9 @@ struct Escapada: Identifiable, Codable {
     var presupuestoCategorias: [String: Double] = [:]
     /// Empresa: quiénes viajan (IDs de miembro). Vacío = todo el equipo (Empresa.swift).
     var viajeros: [String] = []
+    /// Zona horaria del destino ("Asia/Tokyo"): las horas de los planes son las de allí
+    /// (ZonaHoraria.swift). Vacía = viaje de antes: la hora del iPhone, como siempre.
+    var zonaHoraria: String = ""
 
     enum CodingKeys: String, CodingKey {
         case id, titulo, destino, latitud, longitud, divisaDestino, fechaInicio, fechaFin, icono
@@ -172,6 +175,7 @@ struct Escapada: Identifiable, Codable {
         case presupuesto, paisCodigo
         case presupuestoCategorias
         case viajeros
+        case zonaHoraria
     }
 
     // MARK: Cálculos
@@ -238,6 +242,7 @@ extension Escapada {
         paisCodigo = c.valor(.paisCodigo, "")
         presupuestoCategorias = c.valor(.presupuestoCategorias, [String: Double]())
         viajeros = c.valor(.viajeros, [String]())
+        zonaHoraria = c.valor(.zonaHoraria, "")
     }
 }
 
@@ -252,6 +257,56 @@ extension Escapada {
         let d = Calendar.current.dateComponents([.day], from: fechaInicio.inicioDelDia, to: fecha.inicioDelDia).day ?? -1
         let dia = d + 1
         return (1...totalDias).contains(dia) ? dia : nil
+    }
+}
+
+// MARK: Hora del destino (ZonaHoraria.swift)
+// En un viaje con `zonaHoraria`, la hora de un plan es la de allí: «10:00» son las 10:00 del
+// destino, se mire desde donde se mire (antes, al llegar a Tokio un plan de las 10:00
+// salía a las 18:00). Los selectores siguen con la hora del iPhone: al abrirlos se pasa la
+// hora de allí a la de aquí (misma hora de reloj) y al guardar, al revés.
+// En un viaje sin zona (los de antes) todo es igual que siempre.
+extension Escapada {
+    /// La zona del destino o, en un viaje sin ella, la del iPhone.
+    var zona: TimeZone { zonaHoraria.isEmpty ? .current : TimeZone.deIdentificador(zonaHoraria) }
+
+    /// El día `dia` del viaje a la hora que marca un selector (las 10:00 de allí si marca las 10:00).
+    func fecha(delDia dia: Int, reloj hora: Date) -> Date {
+        fechaParaDia(dia).combinando(horaDe: hora).mismaHoraDeReloj(de: .current, a: zona)
+    }
+
+    /// Una hora de un plan lista para un selector: la misma hora de reloj que tiene allí.
+    func horaParaSelector(_ hora: Date) -> Date {
+        hora.mismaHoraDeReloj(de: zona, a: .current)
+    }
+
+    /// Lo contrario de `horaParaSelector`: lo que marca un selector de fecha y hora del iPhone,
+    /// como instante del reloj de allí (las reservas: trenes, alojamientos, entradas y coche).
+    func horaDeSelector(_ reloj: Date) -> Date {
+        reloj.mismaHoraDeReloj(de: .current, a: zona)
+    }
+
+    /// La zona para la línea del tiempo y los avisos: nil en un viaje sin zona (todo como siempre).
+    var zonaSiTiene: TimeZone? { zonaHoraria.isEmpty ? nil : zona }
+
+    /// Para los formularios de reservas: «Poned la hora de Tokio…» si el viaje va con la hora
+    /// de allí y no coincide con la del iPhone (nil si no hace falta decirlo).
+    var notaHoraDestino: String? {
+        guard !zonaHoraria.isEmpty,
+              zona.secondsFromGMT(for: fechaInicio) != TimeZone.current.secondsFromGMT(for: fechaInicio) else { return nil }
+        let ciudad = destino.split(separator: ",").first.map { String($0).recortado } ?? ""
+        return "Poned la hora de \(ciudad.isEmpty ? zona.ciudadLegible : ciudad), la que sale en la reserva."
+    }
+
+    /// «10:00»: la hora de un plan, en la hora del destino.
+    func textoHora(_ hora: Date) -> String {
+        hora.hora(en: zona)
+    }
+
+    /// Las fechas de ida y vuelta se guardan a mediodía: así el día es el mismo en cualquier
+    /// zona horaria (con hasta 12 h de diferencia), también mirándolo desde el destino.
+    static func aMediodia(_ fecha: Date) -> Date {
+        fecha.conHora(12)
     }
 }
 
@@ -670,11 +725,14 @@ struct Actividad: Identifiable, Codable {
     }
 
     /// «9:00–10:30» (o solo «9:00»; nil sin hora o si es de todo el día).
-    var tramoHoras: String? {
+    var tramoHoras: String? { tramoHoras(en: .current) }
+
+    /// Lo mismo en la zona indicada (la del destino: `Escapada.zona`).
+    func tramoHoras(en zona: TimeZone) -> String? {
         guard !todoElDia, let h = hora else { return nil }
-        let inicio = h.formatted(date: .omitted, time: .shortened)
+        let inicio = h.hora(en: zona)
         guard let f = horaFin, f > h else { return inicio }
-        return "\(inicio)–\(f.formatted(date: .omitted, time: .shortened))"
+        return "\(inicio)–\(f.hora(en: zona))"
     }
 }
 
@@ -1200,6 +1258,16 @@ struct EventoLinea: Identifiable {
     var ruta: URL? = nil         // "Cómo llegar" en la app de mapas elegida (Google Maps por defecto)
     var todoElDia: Bool = false  // plan que ocupa el día entero
     var lugar: LugarMapa? = nil  // para elegir Apple Maps o Google Maps
+    var zona: TimeZone? = nil    // planes de un viaje con zona: su hora es la del destino
+
+    /// «10:00» (la de allí si es un plan de un viaje con zona).
+    var textoHora: String? { hora.map { $0.hora(en: zona ?? .current) } }
+
+    /// Para ordenarlo con lo demás del día: su hora de reloj, como si fuera del iPhone.
+    var horaParaOrdenar: Date? {
+        guard let h = hora, let z = zona else { return hora }
+        return h.mismaHoraDeReloj(de: z, a: .current)
+    }
 }
 
 struct ResumenGastos {

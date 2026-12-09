@@ -261,7 +261,7 @@ enum Calendario {
                 lista.append(EventoCalendario(titulo: titulo, inicio: en.fecha, fin: en.fecha.addingTimeInterval(2 * 3600),
                                               lugar: en.direccion, notas: notasEntrada, alarmaMinutos: 60))
             } else {
-                let dia = en.fecha.inicioDelDia
+                let dia = escapada.horaParaSelector(en.fecha).inicioDelDia     // el día de allí (viaje con zona)
                 lista.append(EventoCalendario(titulo: titulo, inicio: dia, fin: dia, todoElDia: true,
                                               lugar: en.direccion, notas: notasEntrada))
             }

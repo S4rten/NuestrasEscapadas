@@ -973,7 +973,8 @@ struct TarjetaSitioCercano: View {
         a.dia = dia
         a.nombreSitio = sitio.nombre
         a.urlSitio = sitio.enlace?.absoluteString ?? ""
-        a.hora = escapada.fechaParaDia(dia).combinando(horaDe: ahora.addingTimeInterval(Double(redondeo) * 60))
+        // La hora de ahora tal como es allí (en un viaje con zona), en el día de hoy del viaje.
+        a.hora = escapada.fecha(delDia: dia, reloj: escapada.horaParaSelector(ahora.addingTimeInterval(Double(redondeo) * 60)))
         a.latitud = sitio.latitud
         a.longitud = sitio.longitud
         a.ubicacionBuscada = true
@@ -982,7 +983,7 @@ struct TarjetaSitioCercano: View {
         a.creadaEn = ahora
         almacen.guardar(a, en: .actividades)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        hecho = "✓ En el plan de hoy a las \(a.hora?.formatted(date: .omitted, time: .shortened) ?? "")"
+        hecho = "✓ En el plan de hoy a las \(a.hora.map { escapada.textoHora($0) } ?? "")"
     }
 
     private func guardarIdea() {

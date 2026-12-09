@@ -40,7 +40,7 @@ struct ReservasSecciones: View {
         Section {
             ForEach(almacen.trenesDe(escapada.id)) { tren in
                 VStack(alignment: .leading, spacing: 8) {
-                    TarjetaTren(tren: tren)
+                    TarjetaTren(tren: escapada.enReloj(tren))      // con la hora de allí (viaje con zona)
                     BotonBilletes(reservaId: tren.id, titulo: "Tren \(tren.estacionOrigen) → \(tren.estacionDestino)", hoja: $hoja)
                 }
                     .contentShape(Rectangle())
@@ -69,7 +69,7 @@ struct ReservasSecciones: View {
         Section {
             ForEach(almacen.alojamientosDe(escapada.id)) { alojamiento in
                 VStack(alignment: .leading, spacing: 8) {
-                    TarjetaAlojamiento(alojamiento: alojamiento, destino: escapada.destino)
+                    TarjetaAlojamiento(alojamiento: escapada.enReloj(alojamiento), destino: escapada.destino)
                     // En el alojamiento ya no se añaden billetes; solo se ven los que ya estaban guardados.
                     if !almacen.billetesDe(reserva: alojamiento.id).isEmpty {
                         BotonBilletes(reservaId: alojamiento.id, titulo: alojamiento.nombre.isEmpty ? "Alojamiento" : alojamiento.nombre, hoja: $hoja)
@@ -102,7 +102,7 @@ struct ReservasSecciones: View {
         Section {
             ForEach(almacen.entradasDe(escapada.id)) { entrada in
                 VStack(alignment: .leading, spacing: 8) {
-                    TarjetaEntrada(entrada: entrada, destino: escapada.destino)
+                    TarjetaEntrada(entrada: escapada.enReloj(entrada), destino: escapada.destino)
                     BotonBilletes(reservaId: entrada.id, titulo: entrada.nombreVisible, hoja: $hoja)
                 }
                     .contentShape(Rectangle())

@@ -137,6 +137,8 @@ struct FormularioEntrada: View {
 
     let escapada: Escapada
     private let esNuevo: Bool
+    /// Cómo estaba al abrir el formulario: al guardar solo se manda lo que ha cambiado.
+    private let original: Entrada?
 
     @State private var entrada: Entrada
     @State private var precio = DatosPrecio()               // lo que costó (va a Gastos)
@@ -147,7 +149,9 @@ struct FormularioEntrada: View {
     init(escapada: Escapada, existente: Entrada?, esBorrador: Bool = false) {
         self.escapada = escapada
         self.esNuevo = (existente == nil) || esBorrador
-        var e = existente ?? Entrada()
+        self.original = esBorrador ? nil : existente
+        // Ya guardada: su día y su hora, con el reloj de allí (en un viaje sin zona, igual que siempre).
+        var e = existente.map { esBorrador ? $0 : escapada.enReloj($0) } ?? Entrada()
         if existente == nil {
             e.escapadaId = escapada.id
             // Por defecto, el primer día del viaje (o hoy, si ya estáis de viaje) a las 10:00.
@@ -160,6 +164,16 @@ struct FormularioEntrada: View {
     }
 
     private var esTour: Bool { entrada.tipoEntrada.esTour }
+
+    /// Pie de «¿Cuándo?» (con la nota de la hora del destino si hace falta).
+    private var textoPieCuando: String {
+        guard entrada.conFecha else {
+            return "Fecha abierta (un pase, una entrada sin día…): no sale en la línea del tiempo."
+        }
+        var texto = "Sale en la línea del tiempo de ese día del Plan y, si tiene hora, en los avisos."
+        if entrada.conHora, let nota = escapada.notaHoraDestino { texto += " " + nota }
+        return texto
+    }
 
     private var textoCampoNombre: String {
         esTour ? "Nombre (ej: Free tour por el centro)" : "Sitio (ej: Museo Frida Kahlo)"
@@ -208,9 +222,7 @@ struct FormularioEntrada: View {
                 } header: {
                     Text("¿Cuándo?")
                 } footer: {
-                    Text(entrada.conFecha
-                         ? "Sale en la línea del tiempo de ese día del Plan y, si tiene hora, en los avisos."
-                         : "Fecha abierta (un pase, una entrada sin día…): no sale en la línea del tiempo.")
+                    Text(textoPieCuando)
                 }
 
                 Section {
@@ -259,7 +271,7 @@ struct FormularioEntrada: View {
     }
 
     private func guardar() {
-        var e = entrada
+        var e = escapada.deReloj(entrada)       // el día y la hora del formulario, como instante de allí
         e.escapadaId = escapada.id
         e.nombre = e.nombre.recortado
         e.localizador = e.localizador.recortado
@@ -278,7 +290,7 @@ struct FormularioEntrada: View {
             e.direccion = ubicacionTexto.recortado
         }
         if e.creadoPorId.isEmpty { e.creadoPorId = sesion.miId }
-        almacen.guardar(e, en: .entradas)
+        almacen.guardar(e, en: .entradas, antes: original)
         // El precio va a Gastos como un gasto enlazado a la entrada.
         GastoDeReserva.guardar(
             precio, reservaId: e.id, escapadaId: escapada.id,
