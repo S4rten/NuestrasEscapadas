@@ -24,7 +24,7 @@ jobs:
   build-ipa:
     # Mac con Apple Silicon y Xcode 26 (los Intel van más lentos y GitHub los está retirando).
     # La app se ve igual que antes gracias a UIDesignRequiresCompatibility (project.yml).
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
 
     steps:
