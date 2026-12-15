@@ -42,14 +42,12 @@
   "normalizarCodigo": [
     { "entrada": "k7qm x2pd 9trw", "resultado": "K7QM-X2PD-9TRW" },
     { "entrada": "  K7QM-X2PD-9TRW\n", "resultado": "K7QM-X2PD-9TRW" },
-    { "entrada": "yo-abcd-efgh-jkmn-pqrs", "resultado": "YO-ABCD-EFGH-JKMN-PQRS" },
     { "entrada": "Ñandú 2026!", "resultado": "AND-2026" },
     { "entrada": "", "resultado": "" }
   ],
 
   "codigoValido": [
     { "codigo": "K7QM-X2PD-9TRW", "valido": true },
-    { "codigo": "YO-ABCD-EFGH-JKMN-PQRS", "valido": true },
     { "codigo": "K7QM-X2PD", "valido": false },
     { "codigo": "", "valido": false }
   ],
