@@ -143,11 +143,6 @@ struct BienvenidaView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
-
-                // Primera vez en este iPhone pero ya usas la web u otro iPhone (SincroEspacios.swift).
-                if !anadiendo {
-                    SeccionTraerEspacios()
-                }
             }
             .fondoPapel()
             .navigationTitle(anadiendo ? "Otro espacio" : "Bienvenidos")
