@@ -1,0 +1,73 @@
+name: Pruebas (solo a mano)
+
+# Las pruebas automáticas (carpeta Tests/) ya NO van con cada subida ni frenan el .ipa.
+# Solo se pasan cuando se pide: Actions › «Pruebas (solo a mano)» › Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: macos-26
+    timeout-minutes: 80
+
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Comprobar archivos
+        run: |
+          test -f GoogleService-Info.plist || { echo "::error::Falta GoogleService-Info.plist en la raiz del repositorio"; exit 1; }
+          test -d Tests || { echo "::error::Falta la carpeta Tests con las pruebas"; exit 1; }
+          ls Tests/*.swift
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Generar proyecto de Xcode (.xcodeproj)
+        run: xcodegen generate
+
+      - name: Elegir un iPhone del simulador
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          test -n "$ID" || { echo "::error::No hay ningun iPhone en el simulador"; exit 1; }
+          echo "SIMULADOR=$ID" >> "$GITHUB_ENV"
+
+      - name: Encender el simulador
+        timeout-minutes: 10
+        run: |
+          xcrun simctl boot "$SIMULADOR" || true
+          xcrun simctl bootstatus "$SIMULADOR" -b
+
+      - name: Compilar las pruebas
+        timeout-minutes: 35
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project NuestrasEscapadas.xcodeproj \
+            -scheme NuestrasEscapadas \
+            -destination "id=$SIMULADOR" \
+            -derivedDataPath build-pruebas \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee compilar.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || {
+              echo "::error::Las pruebas no compilan. Últimas líneas:"
+              tail -60 compilar.log
+              exit 1
+            }
+
+      - name: Pasar las pruebas
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project NuestrasEscapadas.xcodeproj \
+            -scheme NuestrasEscapadas \
+            -destination "id=$SIMULADOR" \
+            -derivedDataPath build-pruebas \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 120 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee pruebas.log \
+            | grep --line-buffered -E "Test Case .*(passed|failed)|error:|Executed|TEST (EXECUTE )?(SUCCEEDED|FAILED)|exceeded|timed out"

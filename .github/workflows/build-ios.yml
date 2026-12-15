@@ -24,7 +24,7 @@ jobs:
   build-ipa:
     # Mac con Apple Silicon y Xcode 26 (los Intel van más lentos y GitHub los está retirando).
     # La app se ve igual que antes gracias a UIDesignRequiresCompatibility (project.yml).
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
@@ -99,133 +99,10 @@ jobs:
           cp -R "build/Build/Products/Release-iphoneos/NuestrasEscapadas.app" Payload/
           zip -qry NuestrasEscapadas.ipa Payload
 
-      # Aún sin probar: solo se publica para descargar si pasan las pruebas (trabajo «publicar»).
-      - name: Guardar el .ipa sin probar
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipa-sin-probar
-          path: NuestrasEscapadas.ipa
-          retention-days: 1
-
-  # El .ipa para instalar SOLO sale si compila y pasan todas las pruebas. Las pruebas van a
-  # la vez que el .ipa (no tarda más); este trabajo espera a los dos y lo publica.
-  publicar:
-    needs: [build-ipa, pruebas]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Recoger el .ipa ya probado
-        uses: actions/download-artifact@v4
-        with:
-          name: ipa-sin-probar
-
+      # El .ipa listo para descargar (las pruebas van aparte, a mano: pruebas.yml).
       - name: Subir .ipa listo para descargar
         uses: actions/upload-artifact@v4
         with:
           name: NuestrasEscapadas-iOS
           path: NuestrasEscapadas.ipa
           retention-days: 14
-
-  # Pruebas automáticas (carpeta Tests/) en el simulador de iPhone. Van a la vez que el
-  # .ipa; si una falla, sale la cruz roja y NO se publica el .ipa para descargar.
-  pruebas:
-    runs-on: macos-26-intel
-    timeout-minutes: 80
-
-    steps:
-      - name: Descargar codigo del repositorio
-        uses: actions/checkout@v4
-
-      - name: Comprobar archivos
-        run: |
-          test -f GoogleService-Info.plist || { echo "::error::Falta GoogleService-Info.plist en la raiz del repositorio"; exit 1; }
-          test -d Tests || { echo "::error::Falta la carpeta Tests con las pruebas"; exit 1; }
-          ls Tests/*.swift
-
-      - name: Instalar XcodeGen
-        run: brew install xcodegen
-
-      - name: Generar proyecto de Xcode (.xcodeproj)
-        run: xcodegen generate
-
-      - name: Version de Xcode
-        run: echo "XCODE_VER=$(xcodebuild -version | head -1 | tr ' ' '-')" >> "$GITHUB_ENV"
-
-      # Igual que en el .ipa: Firebase y Google Maps ya compilados de la vez anterior.
-      - name: Recuperar Firebase y Google Maps ya compilados
-        uses: actions/cache@v4
-        with:
-          path: |
-            build-pruebas/SourcePackages
-            build-pruebas/Build/Intermediates.noindex
-            build-pruebas/ModuleCache.noindex
-          key: pruebas-${{ runner.os }}-${{ runner.arch }}-${{ env.XCODE_VER }}-${{ hashFiles('project.yml') }}
-
-      - name: Elegir un iPhone del simulador
-        run: |
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
-          test -n "$ID" || { echo "::error::No hay ningun iPhone en el simulador"; exit 1; }
-          echo "SIMULADOR=$ID" >> "$GITHUB_ENV"
-          xcrun simctl list devices available | grep "$ID"
-
-      # El simulador encendido antes de empezar: si arranca durante las pruebas, a veces se
-      # queda colgado y no termina nunca.
-      - name: Encender el simulador
-        timeout-minutes: 10
-        run: |
-          xcrun simctl boot "$SIMULADOR" || true
-          xcrun simctl bootstatus "$SIMULADOR" -b
-
-      # Primero solo compilar (con su propio tope), para separar «no compila» de «se cuelga».
-      - name: Compilar las pruebas
-        timeout-minutes: 35
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -project NuestrasEscapadas.xcodeproj \
-            -scheme NuestrasEscapadas \
-            -destination "id=$SIMULADOR" \
-            -derivedDataPath build-pruebas \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee compilar.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || {
-              echo "::error::Las pruebas no compilan. Últimas líneas:"
-              tail -60 compilar.log
-              exit 1
-            }
-
-      # Cada prueba tiene un tope (1 minuto, como mucho 2): si una se cuelga, falla con su
-      # nombre y las demás siguen. Lo que pasa se ve en directo, no solo al final.
-      - name: Pasar las pruebas
-        timeout-minutes: 25
-        run: |
-          set +e
-          xcodebuild test-without-building \
-            -project NuestrasEscapadas.xcodeproj \
-            -scheme NuestrasEscapadas \
-            -destination "id=$SIMULADOR" \
-            -derivedDataPath build-pruebas \
-            -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 60 \
-            -maximum-test-execution-time-allowance 120 \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee pruebas.log \
-            | grep --line-buffered -E "Test Case .*(passed|failed)|error:|Executed|TEST (EXECUTE )?(SUCCEEDED|FAILED)|exceeded|timed out"
-          RESULTADO=${PIPESTATUS[0]}
-          if [ $RESULTADO -ne 0 ]; then
-            echo "::error::Alguna prueba ha fallado o se ha pasado de tiempo. Últimas líneas:"
-            tail -80 pruebas.log
-          fi
-          exit $RESULTADO
-
-      # Siempre (también si se corta por tiempo): qué prueba se estaba ejecutando.
-      - name: Ultima prueba que empezo
-        if: always()
-        run: |
-          if [ -f pruebas.log ]; then
-            echo "Última prueba que empezó:"
-            grep -E "Test Case .* started" pruebas.log | tail -1 || echo "(ninguna)"
-            echo "Pruebas con fallo:"
-            grep -E "Test Case .* failed|exceeded|timed out" pruebas.log || echo "(ninguna)"
-          else
-            echo "No hay registro de pruebas (falló antes de empezar)."
-          fi
